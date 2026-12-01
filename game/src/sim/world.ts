@@ -157,6 +157,16 @@ export class World {
     return best;
   }
 
+  /** True when a thin ray from the pivot to the wanted camera spot crosses no tall barrier. */
+  cameraRayClear(from: V2, fromY: number, to: V2, toY: number): boolean {
+    for (const b of this.barriers) {
+      if (b.water || b.height < CAMERA_BLOCK_HEIGHT || !this.active(b)) continue;
+      const t = segmentHit(from, to, b.a, b.b);
+      if (t !== null && fromY + (toY - fromY) * t < b.height) return false;
+    }
+    return true;
+  }
+
   /**
    * Safe fraction 0..1 of a camera arm for a sphere of `radius`.
    * The arm runs from (from, fromY) to (to, toY). Low walls do not block the camera.
@@ -174,7 +184,17 @@ export class World {
         const p = add(from, scale(sub(to, from), t));
         const y = fromY + (toY - fromY) * t;
         if (y - radius < b.height && dist(p, closestOnSegment(p, b.a, b.b)) < reach) {
-          safe = Math.min(safe, prev);
+          // Refine between the last clear sample and this one, or the arm would shrink in 0.2 m steps.
+          let lo = prev;
+          let hi = t;
+          for (let k = 0; k < 8; k++) {
+            const mid = (lo + hi) / 2;
+            const q = add(from, scale(sub(to, from), mid));
+            const qy = fromY + (toY - fromY) * mid;
+            if (qy - radius < b.height && dist(q, closestOnSegment(q, b.a, b.b)) < reach) hi = mid;
+            else lo = mid;
+          }
+          safe = Math.min(safe, lo);
           break;
         }
         prev = t;

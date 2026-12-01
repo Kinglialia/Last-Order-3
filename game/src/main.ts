@@ -66,7 +66,7 @@ async function start(): Promise<void> {
 
   const game = new Game(map);
   const balance = game.balance;
-  const hud = new Hud(document.body);
+  const hud = new Hud(document.body, balance.UI_01.ui_joystick_radius);
   hud.onRestart = () => location.reload();
   const vfx = new Vfx(balance);
   scene.add(vfx.root);
@@ -127,7 +127,7 @@ async function start(): Promise<void> {
         break;
       }
       case "fruit_blocked":
-        vfx.wallSplat(event.pos, event.height);
+        vfx.wallSplat(event.pos);
         break;
       case "player_hit":
         courier.hurt();
@@ -226,7 +226,7 @@ async function start(): Promise<void> {
 
     hud.setHearts(game.player.hearts, game.player.maxHearts);
     hud.setFruit(game.tomatoes, aimed !== null);
-    hud.setAction(context?.kind ?? null, game.action ? game.action.time / balance.DELIVERY_01.delivery_action_duration : 0);
+    hud.setAction(context?.kind ?? null, game.action ? game.action.time / game.action.duration : 0);
     hud.setOrder(
       game.carrying
         ? `Đơn ${game.carrying} · ${map.orders[game.carrying].title}: mang kiện hàng tới Người làm vườn`

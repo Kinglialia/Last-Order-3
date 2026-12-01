@@ -125,6 +125,74 @@ describe("the first throw of D01 (Map M1 section 10, GDD 3.5)", () => {
   });
 });
 
+describe("auto-approach limits (GDD 3.5.1)", () => {
+  it("stops at the 2 m path limit when the target is still out of range, and G01 does not notice", () => {
+    const game = gameAt(56.5, 44);
+    const events = run(game, 2, press("throwPressed"));
+    expect(events).toContainEqual({ type: "throw_denied", reason: "too_far" });
+    expect(dist(game.player.pos, v2(56.5, 44))).toBeLessThanOrEqual(2.01);
+    expect(events.some((e) => e.type === "enemy_alert")).toBe(false);
+    expect(game.tomatoes).toBe(3);
+  });
+
+  it("does not restart its limits when the player taps again", () => {
+    const game = gameAt(56.9, 44);
+    run(game, 3, (t) => ({ ...NO_INPUT, throwPressed: Math.round(t / TICK) % 12 === 0 && t < 0.6 }));
+    expect(dist(game.player.pos, v2(56.9, 44))).toBeLessThanOrEqual(2.01);
+  });
+
+  it("reports too far when the stick is held, because the stick cancels an approach", () => {
+    const game = gameAt(56, 44);
+    const events = game.step(TICK, { ...NO_INPUT, stick: { x: 0, y: 1 }, throwPressed: true });
+    expect(events).toContainEqual({ type: "throw_denied", reason: "too_far" });
+  });
+});
+
+describe("throw queue and hitstop (GDD 3.5.3, THROW_FEEL_01)", () => {
+  it("refuses to queue a second throw when the last tomato is already in the hand", () => {
+    const game = gameAt(54, 44);
+    game.tomatoes = 1;
+    run(game, 0.1, press("throwPressed"));
+    const events = run(game, 0.1, press("throwPressed"));
+    expect(events).toContainEqual({ type: "throw_denied", reason: "no_fruit" });
+    expect(game.pending).toBeNull();
+  });
+
+  it("keeps a press made during the hitstop and acts on it afterwards", () => {
+    const game = gameAt(54, 44);
+    let frozen = false;
+    const events: GameEvent[] = [];
+    for (let i = 0; i < 200; i++) {
+      const pressNow = game.hitstop > 0 && !frozen;
+      if (pressNow) frozen = true;
+      events.push(...game.step(TICK, { ...NO_INPUT, throwPressed: pressNow || i === 0 }));
+    }
+    expect(frozen).toBe(true);
+    expect(events.filter((e) => e.type === "throw_started")).toHaveLength(2);
+  });
+});
+
+describe("respawn (GDD 13.6)", () => {
+  it("cuts the camera to behind the courier at the spawn and aligns the input frame", () => {
+    const game = gameAt(53, 44);
+    game.player.hearts = 0.5;
+    const events: GameEvent[] = [];
+    let cut = false;
+    for (let i = 0; i < 60 * 8 && !cut; i++) {
+      const step = game.step(TICK, NO_INPUT);
+      events.push(...step);
+      if (step.some((e) => e.type === "player_died")) cut = game.cameraPose.cut;
+    }
+    expect(events.some((e) => e.type === "player_died")).toBe(true);
+    expect(cut).toBe(true);
+    expect(game.player.hearts).toBe(3);
+    expect(game.carrying).toBe("D01");
+    expect(Math.abs(angleDifference(game.cameraPose.yaw, game.player.inputYaw))).toBeLessThan(0.01);
+    const p = game.cameraPose.position;
+    expect(Math.hypot(p.x - game.player.pos.x, p.z - game.player.pos.z)).toBeLessThan(6);
+  });
+});
+
 describe("Goblin G01 without fruit (Map M1 D01, the free solution)", () => {
   it("alerts for 1 s, winds up at 1.8 m, and misses a courier who runs on", () => {
     const game = gameAt(53, 44);
@@ -153,6 +221,15 @@ describe("Goblin G01 without fruit (Map M1 D01, the free solution)", () => {
     expect(game.player.hearts).toBe(2.5);
     expect(game.swing).toBeNull();
     expect(game.tomatoes).toBe(3);
+  });
+
+  it("goes back on guard even when the courier stands on its anchor", () => {
+    const game = gameAt(56, 44);
+    const g01 = game.enemy("G01")!;
+    run(game, 5.5, press("throwPressed"));
+    game.player.pos = v2(46, 44);
+    run(game, 12);
+    expect(g01.state).not.toBe("return");
   });
 
   it("gives up at the edge of its 10 m zone and walks home", () => {
@@ -202,11 +279,22 @@ describe("delivery to N01 (GDD 12.3, DELIVERY_01)", () => {
 });
 
 describe("wild tomato RES_M1_TOMATO_01", () => {
-  it("gives wild_pick_yield tomatoes once", () => {
+  it("gives wild_pick_yield tomatoes once, after the 1 s harvest action (INTERACT_01)", () => {
     const game = gameAt(32, 45);
-    run(game, 0.1, press("actionPressed"));
-    run(game, 0.1, press("actionPressed"));
+    run(game, 0.9, press("actionPressed"));
+    expect(game.tomatoes).toBe(3);
+    run(game, 0.2);
     expect(game.tomatoes).toBe(5);
+    run(game, 1.5, press("actionPressed"));
+    expect(game.tomatoes).toBe(5);
+  });
+
+  it("cancels the harvest when the courier moves", () => {
+    const game = gameAt(32, 45);
+    run(game, 0.5, press("actionPressed"));
+    run(game, 1, stick(0, 1));
+    expect(game.tomatoes).toBe(3);
+    expect(game.resources[0].full).toBe(true);
   });
 });
 

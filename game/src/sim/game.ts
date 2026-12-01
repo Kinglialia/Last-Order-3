@@ -38,7 +38,7 @@ export interface InputFrame {
 
 export const NO_INPUT: InputFrame = { stick: { x: 0, y: 0 }, throwPressed: false, actionPressed: false, flipHeld: false };
 
-export type ThrowDenyReason = "no_fruit" | "no_target";
+export type ThrowDenyReason = "no_fruit" | "no_target" | "too_far";
 
 export type GameEvent =
   | { type: "enemy_alert"; id: string }
@@ -122,7 +122,9 @@ export class Game {
   swing: Swing | null = null;
   pending: { targetId: string } | null = null;
   approach: Approach | null = null;
-  action: { kind: ActionKind; time: number; refId: string } | null = null;
+  action: { kind: ActionKind; time: number; duration: number; refId: string } | null = null;
+  private heldThrow = false;
+  private heldAction = false;
   private nextProjectileId = 1;
   private readonly spawnPos: V2;
   private readonly spawnHeading: number;
@@ -217,12 +219,17 @@ export class Game {
     if (this.hitstop > 0) {
       // Hitstop freezes the whole scene and the gameplay clock with it, so no timing window changes.
       this.hitstop = Math.max(this.hitstop - dt, 0);
+      // A press during the freeze must not be lost: it runs on the first live tick.
+      this.heldThrow ||= input.throwPressed;
+      this.heldAction ||= input.actionPressed;
       return events;
     }
     this.time += dt;
     this.camera.updateInput(dt, input.stick, this.player);
-    if (input.throwPressed) this.pressThrow(events);
-    if (input.actionPressed) this.pressAction(events);
+    const pushing = Math.hypot(input.stick.x, input.stick.y) > this.balance.PLAYER_01.joystick_deadzone;
+    if (input.throwPressed || this.heldThrow) this.pressThrow(pushing, events);
+    if (input.actionPressed || this.heldAction) this.pressAction(events);
+    this.heldThrow = this.heldAction = false;
     this.stepPlayer(dt, input, events);
     this.stepThrow(dt, events);
     this.stepAction(dt, input, events);
@@ -241,8 +248,9 @@ export class Game {
     return events;
   }
 
-  private pressThrow(events: GameEvent[]): void {
-    if (this.tomatoes <= 0) {
+  private pressThrow(pushing: boolean, events: GameEvent[]): void {
+    // The fruit of a running swing is already spoken for.
+    if (this.tomatoes - (this.swing ? 1 : 0) <= 0) {
       events.push({ type: "throw_denied", reason: "no_fruit" });
       return;
     }
@@ -257,7 +265,11 @@ export class Game {
     }
     if (dist(target.pos, this.player.pos) <= this.balance.FRUIT_TOMATO_01.throw_range + RANGE_SLACK) {
       this.startSwing(target.id, events);
-    } else {
+    } else if (pushing) {
+      // The stick cancels an auto-approach at once (GDD 3.5.1), so the press can only report "too far".
+      events.push({ type: "throw_denied", reason: "too_far" });
+    } else if (!this.approach) {
+      // A second press must not restart the path and time limits, or taps would chase without end.
       this.approach = { targetId: target.id, time: 0, travelled: 0 };
     }
   }
@@ -349,14 +361,9 @@ export class Game {
     if (this.action) return;
     const ctx = this.actionContext();
     if (!ctx) return;
-    if (ctx.kind === "pick") {
-      const r = this.resources.find((x) => x.id === ctx.refId)!;
-      r.full = false;
-      this.tomatoes += r.yield;
-      events.push({ type: "resource_picked", id: r.id, amount: r.yield });
-      return;
-    }
-    this.action = { kind: ctx.kind, time: 0, refId: ctx.refId };
+    const duration =
+      ctx.kind === "pick" ? this.balance.INTERACT_01.harvest_action_duration : this.balance.DELIVERY_01.delivery_action_duration;
+    this.action = { kind: ctx.kind, time: 0, duration, refId: ctx.refId };
     events.push({ type: "action_started", kind: ctx.kind });
   }
 
@@ -369,16 +376,26 @@ export class Game {
       return;
     }
     this.action.time += dt;
-    if (this.action.time < this.balance.DELIVERY_01.delivery_action_duration) return;
+    if (this.action.time < this.action.duration) return;
+    const done = this.action;
     this.action = null;
-    this.commitDelivery(events);
+    if (done.kind === "deliver") {
+      this.commitDelivery(events);
+      return;
+    }
+    const resource = this.resources.find((r) => r.id === done.refId);
+    if (!resource || !resource.full) return;
+    resource.full = false;
+    const amount = this.balance.INTERACT_01.wild_pick_yield;
+    this.tomatoes += amount;
+    events.push({ type: "resource_picked", id: resource.id, amount });
   }
 
   /** One commit: a repeated call must not pay the reward twice (GDD 12.3). */
   private commitDelivery(events: GameEvent[]): void {
     const order = this.carrying;
     if (!order || this.flags.has(`delivery_${order}_completed`)) return;
-    const reward = this.balance.DELIVERY_01.D01;
+    const reward = (this.balance.DELIVERY_01 as unknown as Record<string, { gold: number; xp: number }>)[order];
     this.carrying = null;
     for (const flag of this.map.orders[order].on_deliver_flags) this.flags.add(flag);
     this.gold += reward.gold;
@@ -397,6 +414,10 @@ export class Game {
     this.swing = null;
     this.pending = null;
     this.approach = null;
+    if (this.action) {
+      this.action = null;
+      events.push({ type: "action_cancelled" });
+    }
     this.camera.shake(this.balance.CAMERA_01.camera_hit_shake, this.balance.CAMERA_01.camera_shake_duration);
     events.push({ type: "player_hit", hearts: pl.hearts, from: { ...from } });
     if (pl.hearts <= 0) {
@@ -408,6 +429,7 @@ export class Game {
       pl.facingHeading = this.spawnHeading;
       pl.inputYaw = this.spawnHeading;
       this.action = null;
+      this.camera.teleport(pl);
       events.push({ type: "player_died" });
     }
   }
@@ -447,6 +469,7 @@ export class Game {
     // A courier who runs into a wall slows to the real speed, so the camera does not see a run in place.
     pl.speed = Math.min(pl.speed, len(moved) / dt);
     pl.vel = scale(moved, 1 / dt);
+    if (this.approach) this.approach.travelled += len(moved);
 
     const swingTarget = this.swing ? this.enemy(this.swing.targetId) : undefined;
     const faceGoal = swingTarget && pl.speed < p.min_run_speed ? headingOf(sub(swingTarget.pos, pl.pos)) : pl.speed > 0.1 ? headingOf(pl.moveDir) : null;
@@ -474,13 +497,14 @@ export class Game {
       return 0;
     }
     ap.time += dt;
-    ap.travelled += this.player.speed * dt;
-    if (ap.time >= p.auto_approach_timeout || ap.travelled >= p.auto_approach_path_limit) {
+    const left = p.auto_approach_path_limit - ap.travelled;
+    if (ap.time >= p.auto_approach_timeout || left <= 1e-6) {
       this.approach = null;
-      events.push({ type: "throw_denied", reason: "no_target" });
+      this.player.speed = 0;
+      events.push({ type: "throw_denied", reason: "too_far" });
       return 0;
     }
     this.player.moveDir = norm(sub(target.pos, this.player.pos));
-    return Math.min(p.run_speed, (gap - RANGE_SLACK / 2) / dt);
+    return Math.min(p.run_speed, (gap - RANGE_SLACK / 2) / dt, left / dt);
   }
 }

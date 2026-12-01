@@ -20,6 +20,7 @@ export interface PlayerView {
 }
 
 const ARRIVE_EPSILON = 0.15;
+const BLOCKED_PROGRESS = 0.2;
 
 export class Goblin {
   readonly id: string;
@@ -39,6 +40,7 @@ export class Goblin {
   private fleeDir: V2 = { x: 0, z: 0 };
   private aimHeading = 0;
   private canRedetect = false;
+  private stuck = 0;
 
   constructor(def: { id: string; anchor: V2; restFacing: V2; idle: string }, private readonly b: Balance) {
     this.id = def.id;
@@ -169,19 +171,28 @@ export class Goblin {
       case "look_around":
         this.speed = 0;
         if (this.canRedetect && this.sees(player, world)) {
-          this.startChase(player);
+          this.enter("alert", g.initial_alert_duration);
+          events.push({ type: "enemy_alert", id: this.id });
         } else if (this.timer <= 0) {
           if (this.state === "search") this.enter("look_around", p.look_around_before_return);
           else this.enter("return");
         }
         break;
 
-      case "return":
-        if (this.moveToward(this.anchor, p.return_home_speed, dt, world, blockers)) {
+      case "return": {
+        const before = this.pos;
+        const arrived = this.moveToward(this.anchor, p.return_home_speed, dt, world, blockers);
+        // A courier who stands on the anchor must not hold the goblin in "return" for ever.
+        const blocked = dist(before, this.pos) < p.return_home_speed * dt * BLOCKED_PROGRESS;
+        this.stuck = blocked ? this.stuck + dt : 0;
+        if (arrived || this.stuck >= p.look_around_before_return) {
+          this.stuck = 0;
+          this.speed = 0;
           this.heading = this.restHeading;
           this.enter("idle");
         }
         break;
+      }
 
       case "fear_freeze":
         if (this.timer <= 0) {

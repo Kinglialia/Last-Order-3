@@ -71,6 +71,8 @@ export class Vfx {
   private readonly shadowMaterial = new THREE.MeshBasicMaterial({ color: 0x1a120c, transparent: true, opacity: 0.35, depthWrite: false });
   private readonly circleGeometry = new THREE.CircleGeometry(1, 20);
   private readonly icons: Record<Exclude<StatusIcon, null>, THREE.SpriteMaterial>;
+  private readonly capGeometry = new THREE.ConeGeometry(0.45, 0.25, 5);
+  private readonly ghostMaterials: THREE.MeshBasicMaterial[] = [];
   private readonly splats = new Map<string, { mesh: THREE.Mesh; age: number; effectEnd: number }>();
 
   constructor(private readonly b: Balance) {
@@ -198,7 +200,7 @@ export class Vfx {
         const group = new THREE.Group();
         const fruit = new THREE.Mesh(this.fruitGeometry, this.fruitMaterial);
         fruit.scale.set(1, 0.88, 1);
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.25, 5), this.leafMaterial);
+        const cap = new THREE.Mesh(this.capGeometry, this.leafMaterial);
         cap.position.y = 0.85;
         group.add(fruit, cap);
         const shadow = new THREE.Mesh(this.circleGeometry, this.shadowMaterial);
@@ -224,14 +226,19 @@ export class Vfx {
         view.shadow.position.set(p.pos.x, 0.03, p.pos.z);
         view.shadow.scale.setScalar(size * (1 + p.height * 0.15));
       }
-      const ghost = new THREE.Mesh(this.fruitGeometry, new THREE.MeshBasicMaterial({ color: TOMATO, transparent: true, opacity: 0.5, depthWrite: false }));
-      ghost.position.copy(view.group.position);
-      const ghostSize = size * 0.8;
-      this.addTimed(ghost, f.trail_fade_duration, (t) => {
-        const k = 1 - t.age / t.life;
-        ghost.scale.setScalar(ghostSize * k);
-        (ghost.material as THREE.MeshBasicMaterial).opacity = 0.5 * k;
-      });
+      if (dt > 0) {
+        const ghostMaterial =
+          this.ghostMaterials.pop() ?? new THREE.MeshBasicMaterial({ color: TOMATO, transparent: true, opacity: 0.5, depthWrite: false });
+        ghostMaterial.userData.ghost = true;
+        const ghost = new THREE.Mesh(this.fruitGeometry, ghostMaterial);
+        ghost.position.copy(view.group.position);
+        const ghostSize = size * 0.8;
+        this.addTimed(ghost, f.trail_fade_duration, (t) => {
+          const k = 1 - t.age / t.life;
+          ghost.scale.setScalar(ghostSize * k);
+          ghostMaterial.opacity = 0.5 * k;
+        });
+      }
     }
     for (const [id, view] of this.fruits) {
       if (seen.has(id)) continue;
@@ -244,7 +251,10 @@ export class Vfx {
   hit(target: THREE.Object3D, chestHeight: number, pos: V2, dir: V2, bodyRadius: number): void {
     const f = this.b.THROW_FEEL_01;
     const old = this.splats.get(target.uuid);
-    if (old) target.remove(old.mesh);
+    if (old) {
+      target.remove(old.mesh);
+      (old.mesh.material as THREE.Material).dispose();
+    }
     const material = new THREE.MeshBasicMaterial({ color: TOMATO, map: this.blob, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     material.alphaMap = this.blob;
     const splat = new THREE.Mesh(this.discGeometry, material);
@@ -300,8 +310,9 @@ export class Vfx {
     });
   }
 
-  wallSplat(pos: V2, height: number): void {
-    this.stain(pos, this.b.THROW_FEEL_01.wall_splat_diameter, this.b.THROW_FEEL_01.ground_stain_lifetime, Math.max(height, 0.02));
+  /** A fruit that breaks on a wall leaves its stain on the ground at the foot of the wall. */
+  wallSplat(pos: V2): void {
+    this.stain(pos, this.b.THROW_FEEL_01.wall_splat_diameter, this.b.THROW_FEEL_01.ground_stain_lifetime);
   }
 
   reward(pos: THREE.Vector3): void {
@@ -326,7 +337,8 @@ export class Vfx {
       if (t.age >= t.life) {
         t.object.removeFromParent();
         const material = (t.object as THREE.Mesh).material as THREE.Material | undefined;
-        if (material && material !== this.fruitMaterial && material !== this.shadowMaterial) material.dispose();
+        if (material && this.ghostMaterials.length < 64 && material.userData.ghost) this.ghostMaterials.push(material as THREE.MeshBasicMaterial);
+        else if (material && material !== this.fruitMaterial && material !== this.shadowMaterial) material.dispose();
         this.timed.splice(i, 1);
       } else {
         t.tick(t, dt);

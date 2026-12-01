@@ -1,8 +1,7 @@
 import type { ActionKind, InputFrame, ThrowDenyReason } from "../sim/game";
 
 const ACTION_LABEL: Record<ActionKind, string> = { deliver: "Giao hàng", pick: "Hái quả" };
-const DENY_TEXT: Record<ThrowDenyReason, string> = { no_fruit: "Hết cà chua", no_target: "Chưa có mục tiêu" };
-const JOYSTICK_RADIUS = 70;
+const DENY_TEXT: Record<ThrowDenyReason, string> = { no_fruit: "Hết cà chua", no_target: "Chưa có mục tiêu", too_far: "Quá xa" };
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, parent: HTMLElement, text = ""): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -36,9 +35,10 @@ export class Hud {
   private flipHeld = false;
   private toastLeft = 0;
   private heartsShown = "";
+  private progressShown = -1;
   onRestart: () => void = () => {};
 
-  constructor(parent: HTMLElement) {
+  constructor(parent: HTMLElement, private readonly stickRadius: number) {
     this.root = el("div", "hud", parent);
     this.hearts = el("div", "hearts", this.root);
     this.order = el("div", "order", this.root);
@@ -47,6 +47,8 @@ export class Hud {
     this.progress = el("div", "progress", this.root);
     el("div", "progress-fill", this.progress);
     this.base = el("div", "stick-base", this.root);
+    this.base.style.width = this.base.style.height = `${stickRadius * 2}px`;
+    this.base.style.margin = `${-stickRadius}px 0 0 ${-stickRadius}px`;
     this.knob = el("div", "stick-knob", this.base);
 
     const cluster = el("div", "cluster", this.root);
@@ -79,7 +81,18 @@ export class Hud {
       if (e.code === "KeyQ" || e.code === "KeyK" || e.code === "Enter") this.actionLatch = true;
     });
     window.addEventListener("keyup", (e) => this.keys.delete(e.code));
-    window.addEventListener("blur", () => this.keys.clear());
+    // The OS can take a touch away with no pointercancel, which would leave the courier running.
+    const release = (): void => {
+      this.keys.clear();
+      this.stickPointer = null;
+      this.touchStick = { x: 0, y: 0 };
+      this.flipHeld = false;
+      this.base.classList.remove("on");
+    };
+    window.addEventListener("blur", release);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) release();
+    });
     parent.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 
@@ -108,15 +121,15 @@ export class Hud {
 
   private stickMove(e: PointerEvent): void {
     if (e.pointerId !== this.stickPointer) return;
-    let x = (e.clientX - this.stickOrigin.x) / JOYSTICK_RADIUS;
-    let y = (e.clientY - this.stickOrigin.y) / JOYSTICK_RADIUS;
+    let x = (e.clientX - this.stickOrigin.x) / this.stickRadius;
+    let y = (e.clientY - this.stickOrigin.y) / this.stickRadius;
     const length = Math.hypot(x, y);
     if (length > 1) {
       x /= length;
       y /= length;
     }
     this.touchStick = { x, y };
-    this.knob.style.transform = `translate(calc(-50% + ${x * JOYSTICK_RADIUS}px), calc(-50% + ${y * JOYSTICK_RADIUS}px))`;
+    this.knob.style.transform = `translate(calc(-50% + ${x * this.stickRadius}px), calc(-50% + ${y * this.stickRadius}px))`;
   }
 
   private stickUp(e: PointerEvent): void {
@@ -176,8 +189,11 @@ export class Hud {
   setAction(kind: ActionKind | null, progress: number): void {
     this.actionButton.classList.toggle("on", kind !== null);
     if (kind && this.actionButton.textContent !== ACTION_LABEL[kind]) this.actionButton.textContent = ACTION_LABEL[kind];
-    this.progress.classList.toggle("on", progress > 0);
-    (this.progress.firstElementChild as HTMLElement).style.width = `${Math.min(progress, 1) * 100}%`;
+    const shown = Math.round(Math.min(progress, 1) * 100);
+    if (shown === this.progressShown) return;
+    this.progressShown = shown;
+    this.progress.classList.toggle("on", shown > 0);
+    (this.progress.firstElementChild as HTMLElement).style.width = `${shown}%`;
   }
 
   deny(reason: ThrowDenyReason): void {

@@ -105,6 +105,21 @@ export class BackCamera {
     this.cutPending = true;
   }
 
+  /** Cut to right behind the courier after a respawn or any other jump (GDD 13.6). */
+  teleport(s: CameraSubject): void {
+    this.anchor = { ...s.pos };
+    this.ahead = { x: 0, z: 0 };
+    this.arm = this.c.camera_back_distance;
+    this.armHold = 0;
+    this.lift = 0;
+    this.lookBack = false;
+    this.pressTime = -1;
+    this.lastStick = null;
+    this.restTime = 0;
+    this.headingTime = 0;
+    this.cutTo(s.facingHeading, s);
+  }
+
   shake(amplitude: number, duration: number): void {
     this.shakeAmplitude = amplitude;
     this.shakeDuration = duration;
@@ -251,7 +266,6 @@ export class BackCamera {
     const c = this.c;
     this.updateButton(dt, flipHeld, s);
     this.updateYaw(dt, s);
-    if (this.cutPending) this.anchor = { ...s.pos };
     this.follow(dt, s, target);
     this.updateLift(dt, s, world);
 
@@ -267,7 +281,12 @@ export class BackCamera {
     const flat = sub({ x: desired.x, z: desired.z }, s.pos);
     const full = Math.hypot(flat.x, flat.z, desired.y - pivotY);
     const fraction = world.cameraArmFraction(s.pos, pivotY, { x: desired.x, z: desired.z }, desired.y, c.camera_collision_radius);
-    const reach = full * Math.min(fraction, 1);
+    let reach = full * Math.min(fraction, 1);
+    // A post beside the courier must not act like a wall behind it: below the minimum arm,
+    // only something that really stands between camera and courier may pull the camera in (doc 7.2).
+    if (reach < c.camera_back_min_arm && world.cameraRayClear(s.pos, pivotY, { x: desired.x, z: desired.z }, desired.y)) {
+      reach = Math.min(c.camera_back_min_arm, full);
+    }
     if (reach < this.arm) {
       this.arm = reach;
       this.armHold = c.camera_back_arm_hold;

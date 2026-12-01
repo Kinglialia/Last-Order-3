@@ -96,12 +96,12 @@
     "delivery_interaction_radius": 1.5,
     "delivery_action_duration": 0.6,
     "npc_front_clear_radius": 3,
-    "D01": { "gold": 20, "xp": 10, "tomatoes_on_accept": 3, "unlocks_dash": true }
-  },
-  "RESOURCE": {
-    "wild_pick_yield": 2,
-    "resource_respawn_play_time": 300,
-    "action_approach_limit": 1.5
+    "D01": {
+      "gold": 20,
+      "xp": 10,
+      "tomatoes_on_accept": 3,
+      "unlocks_dash": true
+    }
   },
   "CAMERA_01": {
     "camera_back_distance": 5.5,
@@ -140,5 +140,16 @@
     "camera_hit_shake": 0.1,
     "camera_shake_duration": 0.25,
     "camera_button_size_dp": 56
+  },
+  "INTERACT_01": {
+    "harvest_action_duration": 1.0,
+    "wild_pick_yield": 2,
+    "action_approach_limit": 1.5
+  },
+  "PORTAL_COMMON": {
+    "resource_respawn_play_time": 300
+  },
+  "UI_01": {
+    "ui_joystick_radius": 60
   }
 }

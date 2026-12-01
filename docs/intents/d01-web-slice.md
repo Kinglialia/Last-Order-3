@@ -57,7 +57,9 @@ Claude decided:
 - G01, G02A, G02B and N01 are procedural stand-ins until models exist.
 - Level data that the Map Spec does not give is marked `_assumed` in `map_m1.json`: the garden wall polygon, wall heights, and the town wall.
 - Walls lower than 2.5 m do not pull the camera in. Walls of 1.4 m or more block sight. These two thresholds are code constants in `world.ts`, not Balance keys.
-- A wild tomato pick is instant. The design gives no duration for it.
+- A wild tomato pick is a 1 s action that a move or a hit cancels (`INTERACT_01.harvest_action_duration`). The pick radius reuses `delivery_interaction_radius`, because the design names no pick radius.
+- A Goblin that sees the courier again from its search shows the alert and waits `initial_alert_duration` again.
+- A Goblin that cannot reach its anchor for `look_around_before_return` goes back on guard where it stands.
 - After the auto-approach reaches throw range, the courier stops at once. A slide would carry it into the 8 m detection radius.
 - A death respawns the courier at the map spawn, because the town is not built.
 - G01 faces West into its crate, with its back to the road, as the final play concept shows. Map M1 9.1 says East. Detection covers 360 degrees, so the rule result is the same.
@@ -66,6 +68,8 @@ Claude decided:
 
 ## Open questions
 
+- The Goblin hit lands on distance alone (`melee_hit_distance`). GDD 6.1 locks the aim for the last 0.3 s, which implies a side dodge. That needs an attack arc, and the arc width needs a Balance key from the designer.
+- These code constants decide rule results and have no Balance key yet: fruit hand height 1.2 m and body hit height 0.7 m, the 1.3 m height under which a fruit hits a body on its path, building height 4 m, the arrive distance 0.15 m, and the 2 cm range slack.
 - Should the two wall thresholds and the pick duration become Balance keys? The owner or the designer decides.
 - The map JSON holds only what D01 needs. The dike, the mill yard walls, the X = 92 wall and the weak fences of later orders are not in it yet.
 - The willow island is about 3 m wide at X = 56 in the JSON stream lines, and `PATH_D03` runs over water there. Fix the stream lines when D03 is built.
