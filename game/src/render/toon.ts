@@ -1,9 +1,11 @@
 import * as THREE from "three";
 
-const gradientMaps = new Map<number, THREE.DataTexture>();
+const gradientMaps = new Map<string, THREE.DataTexture>();
 
-function gradientMap(steps: number): THREE.DataTexture {
-  const cached = gradientMaps.get(steps);
+/** `soft` filters between the bands, so a smooth-normal canopy shades as a soft gradient instead of polygon-shaped bands. */
+function gradientMap(steps: number, soft: boolean): THREE.DataTexture {
+  const key = `${steps}|${soft}`;
+  const cached = gradientMaps.get(key);
   if (cached) return cached;
   const data = new Uint8Array(steps * 4);
   for (let i = 0; i < steps; i++) {
@@ -12,22 +14,22 @@ function gradientMap(steps: number): THREE.DataTexture {
     data.set([v, v, v, 255], i * 4);
   }
   const tex = new THREE.DataTexture(data, steps, 1, THREE.RGBAFormat);
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = soft ? THREE.LinearFilter : THREE.NearestFilter;
+  tex.magFilter = soft ? THREE.LinearFilter : THREE.NearestFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
-  gradientMaps.set(steps, tex);
+  gradientMaps.set(key, tex);
   return tex;
 }
 
 export function toonMaterial(
   color: THREE.ColorRepresentation,
-  opts: { map?: THREE.Texture; steps?: number; side?: THREE.Side } = {},
+  opts: { map?: THREE.Texture; steps?: number; side?: THREE.Side; soft?: boolean } = {},
 ): THREE.MeshToonMaterial {
   return new THREE.MeshToonMaterial({
     color,
     map: opts.map ?? null,
-    gradientMap: gradientMap(opts.steps ?? 3),
+    gradientMap: gradientMap(opts.steps ?? 3, opts.soft ?? false),
     side: opts.side ?? THREE.FrontSide,
   });
 }

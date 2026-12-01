@@ -41,7 +41,7 @@ function hillsRing(cx: number, cz: number): THREE.Mesh {
     const r = range(rng, 200, 250);
     const w = range(rng, 45, 80);
     const h = range(rng, 14, 30);
-    parts.push(prepare(new THREE.SphereGeometry(1, 9, 4, 0, Math.PI * 2, 0, Math.PI / 2), tones[i % tones.length], mat4(cx + Math.cos(a) * r, -2, cz + Math.sin(a) * r, -a, 0, 0, new THREE.Vector3(w * 0.5, h, w))));
+    parts.push(prepare(new THREE.SphereGeometry(1, 7, 3, 0, Math.PI * 2, 0, Math.PI / 2), tones[i % tones.length], mat4(cx + Math.cos(a) * r, -2, cz + Math.sin(a) * r, -a, 0, 0, new THREE.Vector3(w * 0.5, h, w))));
   }
   for (let i = 0; i < 30; i++) {
     const a = (i / 30) * Math.PI * 2 + 0.05;
@@ -63,7 +63,7 @@ function clouds(cx: number, cz: number): THREE.InstancedMesh {
   const parts: THREE.BufferGeometry[] = [];
   const blobs: [number, number, number, number][] = [[0, 0, 0, 1], [1.1, -0.15, 0.2, 0.8], [-1.1, -0.2, -0.1, 0.75], [0.45, 0.45, 0, 0.7], [-0.5, 0.35, 0.2, 0.65]];
   for (const [x, y, z, r] of blobs) {
-    const g = prepare(new THREE.IcosahedronGeometry(r, r > 0.72 ? 1 : 0), "#ffffff", mat4(x, y, z));
+    const g = prepare(new THREE.IcosahedronGeometry(r, 0), "#ffffff", mat4(x, y, z));
     const n = g.attributes.normal;
     const col = g.attributes.color;
     for (let i = 0; i < n.count; i++) {

@@ -12,6 +12,7 @@ const VIEWS: View[] = [
   { name: "3 garden house", eye: [17, 5, 55], target: [8, 2, 66.5], fov: 55, shadow: 30 },
   { name: "4 windmill", eye: [86, 5, 84], target: [73, 6, 101], fov: 55, shadow: 35 },
   { name: "5 top overview", eye: [80, 150, 175], target: [80, 0, 62], fov: 50, shadow: 110 },
+  { name: "6 bee bridge, from the East bank", eye: [63, 2.2, 88], target: [56, 0.4, 83], fov: 55, shadow: 25 },
 ];
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -87,5 +88,5 @@ renderer.setAnimationLoop(() => {
   stats.triangles = renderer.info.render.triangles;
   stats.fps = Math.round(fps);
   stats.view = VIEWS[current].name;
-  hud.textContent = `${stats.view}\nFPS ${stats.fps}\ndraw calls ${stats.calls}\ntriangles ${stats.triangles.toLocaleString()}\nkeys 1-5 view, g gate, t tomato`;
+  hud.textContent = `${stats.view}\nFPS ${stats.fps}\ndraw calls ${stats.calls}\ntriangles ${stats.triangles.toLocaleString()}\nkeys 1-6 view, g gate, t tomato`;
 });

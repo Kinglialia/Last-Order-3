@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Vec2 } from "./mapData";
 
 export type Rng = () => number;
@@ -68,6 +69,7 @@ export function prepare(
   matrix?: THREE.Matrix4,
   boxUv = 0,
   atlasTile?: number,
+  keepNormals = false,
 ): THREE.BufferGeometry {
   let g = geo.index ? geo.toNonIndexed() : geo.clone();
   for (const name of Object.keys(g.attributes)) {
@@ -75,7 +77,7 @@ export function prepare(
   }
   g.morphAttributes = {};
   // Non-indexed vertices get their face normal here, which gives every prop the faceted low-poly look.
-  g.computeVertexNormals();
+  if (!keepNormals || !g.attributes.normal) g.computeVertexNormals();
   const pos = g.attributes.position;
   if (boxUv > 0) {
     const uv = new Float32Array(pos.count * 2);
@@ -115,6 +117,21 @@ export function prepare(
   }
   if (atlasTile !== undefined) g.setAttribute("atlasTile", new THREE.BufferAttribute(new Float32Array(pos.count).fill(atlasTile), 1));
   if (matrix) g.applyMatrix4(matrix);
+  return g;
+}
+
+/** An icosphere with each vertex pushed in or out; smooth normals make it read as a soft lump instead of a faceted gem. */
+export function softBlob(r: number, detail: number, lump: number, rng: Rng): THREE.BufferGeometry {
+  const ico = new THREE.IcosahedronGeometry(r, detail);
+  ico.deleteAttribute("normal");
+  ico.deleteAttribute("uv");
+  const g = mergeVertices(ico);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const k = 1 + range(rng, -lump, lump);
+    p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k);
+  }
+  g.computeVertexNormals();
   return g;
 }
 

@@ -1,7 +1,9 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Batch, type Materials } from "./batch";
 import { map, type GateData, type Vec2, type WallData } from "./mapData";
-import { makeRng, mat4, range, type Rng } from "./util";
+import { SHADOW_PROXY_LAYER } from "./scatter";
+import { makeRng, mat4, prepare, range, type Rng } from "./util";
 
 export const STONE_WALL_THICKNESS = 0.6;
 export const TOWN_WALL_THICKNESS = 1.2;
@@ -42,11 +44,16 @@ function hangingIvy(put: Put, rng: Rng, x: number, top: number, z: number, len: 
   }
 }
 
-/** Chunky block courses over a dark core, all inside [0, len] x [-t/2, t/2] so the mesh matches collision. */
-function stoneCourses(put: Put, rng: Rng, len: number, height: number, thick: number, ivy: boolean, ruinAt: (x: number) => number = () => 0): void {
-  put("plain", new THREE.BoxGeometry(len - 0.04, height * 0.9, thick * 0.7), "#5d554b", mat4(len / 2, height * 0.45, 0));
+/**
+ * Block courses over a core, all inside [0, len] x [-t/2, t/2] so the mesh matches collision.
+ * The core stops one course short of the top, so a missing top block shows the stone below instead of a dark strip.
+ * `chunky` picks chamfered blocks where the camera looks closely, near gates; plain boxes elsewhere keep the triangle count.
+ */
+function stoneCourses(put: Put, rng: Rng, len: number, height: number, thick: number, ivy: boolean, ruinAt: (x: number) => number = () => 0, chunky: (x: number) => boolean = () => false): void {
   const courses = Math.max(2, Math.round(height / 0.5));
   const ch = height / courses;
+  const coreH = (courses - 1) * ch - 0.04;
+  put("plain", new THREE.BoxGeometry(len - 0.04, coreH, thick * 0.7), "#6f665a", mat4(len / 2, coreH / 2, 0));
   for (let r = 0; r < courses; r++) {
     let x = r % 2 === 0 ? 0 : -range(rng, 0.2, 0.45);
     const top = r === courses - 1;
@@ -62,7 +69,10 @@ function stoneCourses(put: Put, rng: Rng, len: number, height: number, thick: nu
       const hh = ch - 0.05 + (top ? range(rng, -0.1, 0.08) : 0);
       const tz = thick - range(rng, 0, 0.06);
       const color = pick(rng, STONE_TONES);
-      put("rock", new THREE.BoxGeometry(b - a - 0.08, hh - 0.03, tz), color, mat4((a + b) / 2, r * ch + hh / 2 + 0.01, range(rng, -0.02, 0.02), range(rng, -0.03, 0.03), 0, range(rng, -0.02, 0.02)));
+      const mid = (a + b) / 2;
+      const geo = chunky(mid) ? chunkyBlock(b - a - 0.04, hh - 0.02, tz) : new THREE.BoxGeometry(b - a - 0.08, hh - 0.03, tz);
+      put("rock", geo, color, mat4(mid, r * ch + hh / 2 + 0.01, range(rng, -0.02, 0.02), range(rng, -0.03, 0.03), 0, range(rng, -0.02, 0.02)));
+      if (top && rng() < 0.5 + ruin * 0.3) mossCap(put, rng, mid, r * ch + hh + 0.01, (b - a) * range(rng, 0.55, 0.95), thick * 0.9);
     }
   }
   if (!ivy) return;
@@ -72,9 +82,14 @@ function stoneCourses(put: Put, rng: Rng, len: number, height: number, thick: nu
     ivyClump(put, rng, x, range(rng, height * 0.4, height), side * (thick / 2 + 0.05), range(rng, 0.25, 0.4));
     if (rng() < 0.6) hangingIvy(put, rng, x, height, side * (thick / 2 + 0.04), range(rng, 0.5, 1.1));
   }
-  for (let x = 0.5; x < len - 0.5; x += range(rng, 1.2, 3) * (1 - ruinAt(x) * 0.6)) {
-    if (rng() < 0.7) put("plain", new THREE.IcosahedronGeometry(range(rng, 0.2, 0.32), 0), pick(rng, MOSS), mat4(x, height + 0.03, 0, rng() * 6, 0, 0, new THREE.Vector3(1.4, 0.45, 1)));
-  }
+}
+
+/** Distance from the point `x` metres along wall `w` to the nearest garden gate. */
+function gateDist(w: WallData, x: number): number {
+  const len = Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]);
+  const px = w.from[0] + ((w.to[0] - w.from[0]) / len) * x;
+  const pz = w.from[1] + ((w.to[1] - w.from[1]) / len) * x;
+  return Math.min(...map.gates.filter((g) => g.kind !== "town_gate").map((g) => Math.hypot(px - g.pos[0], pz - g.pos[1])));
 }
 
 function stoneWall(batch: Batch, w: WallData, rng: Rng): void {
@@ -82,13 +97,9 @@ function stoneWall(batch: Batch, w: WallData, rng: Rng): void {
   const dz = w.to[1] - w.from[1];
   const len = Math.hypot(dx, dz);
   // Walls crumble near gates so the stone arch reads as a ruin, as in the concept.
-  const ruinAt = (x: number): number => {
-    const px = w.from[0] + (dx / len) * x;
-    const pz = w.from[1] + (dz / len) * x;
-    const d = Math.min(...map.gates.filter((g) => g.kind !== "town_gate").map((g) => Math.hypot(px - g.pos[0], pz - g.pos[1])));
-    return 1 - THREE.MathUtils.smoothstep(d, 2, 6);
-  };
-  stoneCourses(framed(batch, frame(w.from, dx / len, dz / len)), rng, len, w.height, STONE_WALL_THICKNESS, true, ruinAt);
+  const ruinAt = (x: number): number => 1 - THREE.MathUtils.smoothstep(gateDist(w, x), 2, 6);
+  const nearGate = (x: number): boolean => ruinAt(x) > 0 || gateDist(w, x) < 10;
+  stoneCourses(framed(batch, frame(w.from, dx / len, dz / len)), rng, len, w.height, STONE_WALL_THICKNESS, true, ruinAt, nearGate);
 }
 
 function townWall(batch: Batch, w: WallData, rng: Rng): void {
@@ -133,70 +144,96 @@ function annularSector(r0: number, r1: number, a0: number, a1: number, depth: nu
   return g;
 }
 
-function stoneArch(hero: Batch, props: Batch, g: GateData, rng: Rng): void {
+/** A stone block with chamfered front and back edges, so it reads as a chunky hewn stone. 28 triangles. */
+function chunkyBlock(w: number, h: number, d: number): THREE.BufferGeometry {
+  const b = Math.min(0.08, w * 0.14, h * 0.14, d * 0.14);
+  const s = new THREE.Shape();
+  s.moveTo(-w / 2 + b, -h / 2 + b);
+  s.lineTo(w / 2 - b, -h / 2 + b);
+  s.lineTo(w / 2 - b, h / 2 - b);
+  s.lineTo(-w / 2 + b, h / 2 - b);
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 1 });
+  g.translate(0, 0, -(d - 2 * b) / 2);
+  return g;
+}
+
+/** A flattened moss cushion lying on a top face of length `len` and depth `d`. */
+function mossCap(put: Put, rng: Rng, x: number, y: number, len: number, d: number, rz = 0): void {
+  put("plain", new THREE.IcosahedronGeometry(0.5, 0), pick(rng, MOSS), mat4(x, y + 0.02, range(rng, -0.04, 0.04), range(rng, -0.2, 0.2), 0, rz, new THREE.Vector3(len * 0.95, 0.16, d * 0.92)));
+}
+
+/**
+ * The ruined stone arch of the level, as in the gate concept: the +X pillar carries most of the arch, the -X pillar is broken off.
+ * Every block stays outside |x| < half below the springing line, so the opening stays the gate width, and inside the wall segments along X.
+ * Ivy and moss go to the no-shadow `detail` batch, the cheapest tier.
+ */
+function stoneArch(hero: Batch, props: Batch, detail: Batch, g: GateData, rng: Rng): void {
   const along: Vec2 = g.axis === "z" ? [0, 1] : [1, 0];
   const f = frame(g.pos, along[0], along[1]);
   const put = framed(hero, f);
-  const pp = framed(props, f);
+  const leaf = framed(detail, f);
   const half = g.width / 2;
-  const spring = 1.95;
-  const pillarLen = 1.1;
-  const pillarT = 0.74;
-  const moss = (x: number, y: number, len: number): void =>
-    put("plain", new THREE.BoxGeometry(len, 0.07, pillarT - 0.1), pick(rng, MOSS), mat4(x, y + 0.03, range(rng, -0.03, 0.03), range(rng, -0.1, 0.1)));
-  // Ruined on purpose: the +X pillar keeps half the arch, the -X pillar is broken off. Both stay outside the opening.
-  for (const side of [-1, 1]) {
-    const intact = side > 0;
-    const plen = intact ? pillarLen + 0.25 : pillarLen;
-    const cx = side * (half + plen / 2);
-    let y = 0;
-    const rows = intact ? [0.55, 0.5, 0.48, 0.42] : [0.55, 0.5, 0.48, 0.42, 0.3];
-    rows.forEach((h, i) => {
-      const split = i % 2 === 1;
-      const parts = split ? [[-plen / 4, plen / 2], [plen / 4, plen / 2]] : [[0, plen]];
-      const last = i === rows.length - 1;
-      for (const [ox, l] of parts) {
-        const tilt = !intact && last ? 0.12 : 0;
-        put("rock", new THREE.BoxGeometry(l - 0.05, h - 0.04, pillarT - range(rng, 0, 0.05)), pick(rng, STONE_TONES), mat4(cx + ox, y + h / 2, range(rng, -0.02, 0.02), range(rng, -0.04, 0.04), 0, tilt));
-      }
-      y += h;
-    });
-    if (intact) {
-      put("rock", new THREE.BoxGeometry(plen + 0.12, 0.18, pillarT + 0.1), "#c9c1b2", mat4(cx, spring - 0.04, 0));
-      put("rock", new THREE.BoxGeometry(0.55, 0.45, pillarT - 0.04), pick(rng, STONE_TONES), mat4(cx + 0.25, spring + 0.3, 0));
-      put("rock", new THREE.BoxGeometry(0.5, 0.42, pillarT - 0.04), pick(rng, STONE_TONES), mat4(cx + 0.3, spring + 0.74, 0, 0, 0, 0.05));
-      moss(cx + 0.3, spring + 0.95, 0.45);
-    } else {
-      put("rock", new THREE.BoxGeometry(0.5, 0.32, pillarT - 0.08), pick(rng, STONE_TONES), mat4(cx - 0.2, y + 0.14, 0.02, 0.2, 0, -0.18));
-      moss(cx + 0.15, y, 0.6);
-      for (let k = 0; k < 3; k++) {
-        pp("rock", new THREE.BoxGeometry(range(rng, 0.4, 0.6), range(rng, 0.3, 0.42), range(rng, 0.35, 0.5)), pick(rng, STONE_TONES), mat4(cx - 0.6 - k * 0.45, 0.17, range(rng, 0.7, 1.3), rng() * 6, 0, range(rng, -0.2, 0.2)));
-      }
+  const spring = 2.0;
+  const T = 0.74;
+  const face = T / 2 + 0.04;
+  const block = (x0: number, x1: number, y0: number, h: number, tilt = 0): void => {
+    const w = x1 - x0;
+    put("rock", chunkyBlock(w - 0.03, h - 0.03, T - range(rng, 0, 0.06)), pick(rng, STONE_TONES), mat4((x0 + x1) / 2, y0 + h / 2, range(rng, -0.03, 0.03), 0, 0, tilt));
+  };
+  const intactLen = 1.45;
+  const brokenLen = 1.25;
+  const rows = [0.56, 0.52, 0.48, 0.44];
+  let y = 0;
+  rows.forEach((h, i) => {
+    const x0 = half + 0.02;
+    const cut = i % 2 === 0 ? 0.62 : 0.85;
+    block(x0, x0 + cut, y, h);
+    block(x0 + cut, half + intactLen, y, h);
+    if (i < 3) {
+      const bcut = i % 2 === 0 ? 0.7 : 0.5;
+      block(-half - brokenLen, -half - bcut, y, h);
+      block(-half - bcut, -half - 0.02, y, h);
     }
-  }
-  const r0 = half;
-  const r1 = half + 0.62;
+    y += h;
+  });
+  const brokenTop = rows[0] + rows[1] + rows[2];
+  block(-half - brokenLen + 0.05, -half - 0.35, brokenTop, 0.36, 0.1);
+  mossCap(leaf, rng, -half - 0.8, brokenTop + 0.36, 0.9, T);
+  mossCap(leaf, rng, -half - 0.25, brokenTop, 0.4, T);
+
+  block(half + 0.9, half + intactLen, spring, 0.5);
+  block(half + 0.95, half + intactLen - 0.05, spring + 0.5, 0.42, 0.04);
+  mossCap(leaf, rng, half + 1.18, spring + 0.92, 0.5, T);
+
+  const r1 = half + 0.85;
   const n = 7;
-  const kept = 4;
+  const kept = 5;
   for (let i = 0; i < kept; i++) {
-    const a0 = (i / n) * Math.PI + 0.012;
-    const a1 = ((i + 1) / n) * Math.PI - (i === kept - 1 ? 0.08 : 0.012);
-    const bump = range(rng, -0.04, 0.08);
-    put("rock", annularSector(r0, r1 + bump, a0, a1, pillarT - 0.02), pick(rng, STONE_TONES), mat4(0, spring, range(rng, -0.03, 0.03)));
+    const a0 = (i / n) * Math.PI + 0.014;
+    const a1 = ((i + 1) / n) * Math.PI - (i === kept - 1 ? 0.1 : 0.014);
+    put("rock", annularSector(half, r1 + range(rng, -0.04, 0.1), a0, a1, T - 0.02), pick(rng, STONE_TONES), mat4(0, spring, range(rng, -0.03, 0.03)));
+    const a = (a0 + a1) / 2;
+    mossCap(leaf, rng, Math.cos(a) * (r1 + 0.02), spring + Math.sin(a) * (r1 + 0.02), (a1 - a0) * r1 * 1.1, T, a - Math.PI / 2);
   }
-  put("plain", annularSector(r0 + 0.05, r1 - 0.05, 0, (kept / n) * Math.PI - 0.1, pillarT * 0.6), "#5d554b", mat4(0, spring, 0));
-  for (let i = 0; i < 3; i++) {
-    const a = ((i + 0.5) / n) * Math.PI;
-    put("plain", new THREE.BoxGeometry(0.5, 0.08, pillarT - 0.12), pick(rng, MOSS), mat4(Math.cos(a) * (r1 + 0.02), spring + Math.sin(a) * (r1 + 0.02), 0, 0, 0, a - Math.PI / 2));
+  put("plain", annularSector(half + 0.05, r1 - 0.05, 0, (kept / n) * Math.PI - 0.12, T * 0.6), "#5d554b", mat4(0, spring, 0));
+
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const a = range(rng, 0.1, (kept / n) * Math.PI - 0.2);
+      ivyClump(leaf, rng, Math.cos(a) * (r1 - 0.05), spring + Math.sin(a) * (r1 - 0.05), side * face, range(rng, 0.25, 0.36));
+    }
+    ivyClump(leaf, rng, half + range(rng, 0.75, 1.3), range(rng, 0.6, 1.7), side * face, 0.34);
+    ivyClump(leaf, rng, -half - range(rng, 0.7, 1.15), range(rng, 0.4, 1.2), side * face, 0.3);
   }
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 6) * Math.PI;
-    ivyClump(pp, rng, Math.cos(a) * (r1 - 0.1), spring + Math.sin(a) * (r1 - 0.1), (rng() < 0.5 ? 1 : -1) * (pillarT / 2 + 0.05), 0.28);
+  hangingIvy(leaf, rng, half + 0.35, spring + 1.25, face, 1.8);
+  hangingIvy(leaf, rng, half + 1.1, spring + 0.9, face, 1.5);
+  hangingIvy(leaf, rng, half + 0.6, spring + 1.0, -face, 1.6);
+  hangingIvy(leaf, rng, -half - 0.6, brokenTop + 0.3, -face, 1.0);
+  hangingIvy(leaf, rng, -half - 0.9, brokenTop + 0.3, face, 0.8);
+  for (let k = 0; k < 4; k++) {
+    leaf("rock", new THREE.DodecahedronGeometry(range(rng, 0.1, 0.16), 0), pick(rng, STONE_TONES), mat4(-half - range(rng, 0.3, 1.4), 0.04, range(rng, 0.6, 1.2), rng() * 6, 0, 0, new THREE.Vector3(1, 0.5, 1)));
   }
-  hangingIvy(pp, rng, half + 0.3, spring + 1.2, pillarT / 2 + 0.05, 1.6);
-  hangingIvy(pp, rng, half + 0.8, spring + 0.9, -pillarT / 2 - 0.05, 1.3);
-  hangingIvy(pp, rng, -(half + 0.5), 1.45, -pillarT / 2 - 0.05, 0.9);
-  for (const side of [-1, 1]) ivyClump(pp, rng, side * (half + 0.9), 0.7, -(pillarT / 2 + 0.05), 0.35);
   spilledCrate(props, g);
 }
 
@@ -262,7 +299,7 @@ function yardGate(hero: Batch, root: THREE.Object3D, mats: Materials, g: GateDat
   const hinge = new THREE.Vector3(-half, 0, 0).applyMatrix4(f);
   pivot.position.copy(hinge);
   pivot.quaternion.setFromRotationMatrix(f);
-  const leaf = new Batch(1e6);
+  const leaf = new Batch(Infinity);
   const lw = g.width - 0.06;
   const planks = 9;
   for (let i = 0; i < planks; i++) {
@@ -393,6 +430,10 @@ export function house(hero: Batch, props: Batch, o: HouseOpts, rng: Rng): void {
   }
   const front = d / 2 + 0.02;
   put("wood", new THREE.BoxGeometry(1.0, 1.9, 0.1), "#9a6136", mat4(-w * 0.2, 1.0, front));
+  pp("stone", new THREE.BoxGeometry(1.4, 0.16, 0.55), "#d8cfbf", mat4(-w * 0.2, 0.08, front + 0.27));
+  pp("plain", new THREE.BoxGeometry(0.06, 0.06, 0.35), "#2f2a28", mat4(-w * 0.2 - 0.75, 2.05, front + 0.17));
+  pp("plain", new THREE.BoxGeometry(0.2, 0.26, 0.2), "#ffd77a", mat4(-w * 0.2 - 0.75, 1.88, front + 0.32));
+  pp("plain", new THREE.ConeGeometry(0.17, 0.12, 4), "#2f2a28", mat4(-w * 0.2 - 0.75, 2.07, front + 0.32, Math.PI / 4));
   put("plain", new THREE.BoxGeometry(1.2, 0.14, 0.14), "#6a4024", mat4(-w * 0.2, 2.0, front + 0.02));
   put("plain", new THREE.SphereGeometry(0.05, 6, 4), "#e8b83c", mat4(-w * 0.2 + 0.32, 1.0, front + 0.07));
   const win = (x: number, z: number, ry: number): void => {
@@ -416,27 +457,52 @@ export function house(hero: Batch, props: Batch, o: HouseOpts, rng: Rng): void {
 
 export interface WallsHandle { yardGates: YardGate[] }
 
+/**
+ * Garden walls draw their blocks, ivy and moss without casting; one plain box per wall casts on the shadow layer.
+ * The detailed courses cost about a fifth of the gate view's shadow pass.
+ */
+function wallShadows(root: THREE.Object3D, mat: THREE.Material, walls: WallData[]): void {
+  const parts = walls.map((w) => {
+    const dx = w.to[0] - w.from[0];
+    const dz = w.to[1] - w.from[1];
+    const len = Math.hypot(dx, dz);
+    const h = w.height * 0.92;
+    return prepare(new THREE.BoxGeometry(len, h, STONE_WALL_THICKNESS), "#000000", frame(w.from, dx / len, dz / len).multiply(mat4(len / 2, h / 2, 0)));
+  });
+  const geo = mergeGeometries(parts, false);
+  if (!geo) throw new Error("wall shadow merge failed");
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = "wall_shadow_proxy";
+  mesh.castShadow = true;
+  mesh.receiveShadow = false;
+  mesh.layers.set(SHADOW_PROXY_LAYER);
+  root.add(mesh);
+}
+
 export function buildWalls(hero: Batch, props: Batch, root: THREE.Object3D, mats: Materials): WallsHandle {
   const rng = makeRng(2024);
+  const stone = new Batch();
   const endpointUse = new Map<string, number>();
-  for (const w of map.walls) {
-    if (w.kind !== "stone") continue;
-    stoneWall(props, w, rng);
+  const stoneWalls = map.walls.filter((w) => w.kind === "stone");
+  for (const w of stoneWalls) {
+    stoneWall(stone, w, rng);
     for (const p of [w.from, w.to]) endpointUse.set(p.join(","), (endpointUse.get(p.join(",")) ?? 0) + 1);
   }
   for (const [key, n] of endpointUse) {
     if (n < 2) continue;
     const [x, z] = key.split(",").map(Number);
-    props.add("rock", new THREE.BoxGeometry(0.66, 1.62, 0.66), pick(rng, STONE_TONES), mat4(x, 0.81, z, range(rng, -0.1, 0.1)));
+    stone.add("rock", new THREE.BoxGeometry(0.66, 1.62, 0.66), pick(rng, STONE_TONES), mat4(x, 0.81, z, range(rng, -0.1, 0.1)));
   }
+  wallShadows(root, mats.plain, stoneWalls);
   for (const w of map.walls) if (w.kind === "town") townWall(hero, w, rng);
   const yardGates: YardGate[] = [];
   for (const g of map.gates) {
-    if (g.kind === "stone_arch") stoneArch(hero, props, g, rng);
+    if (g.kind === "stone_arch") stoneArch(hero, props, stone, g, rng);
     else if (g.kind === "stone_gap") stoneGap(hero, g, rng);
     else if (g.kind === "yard_gate") yardGates.push(yardGate(hero, root, mats, g, rng));
     else if (g.kind === "town_gate") townGate(hero, g, rng);
   }
   townBackdrop(hero, props, rng);
+  stone.build(root, mats, { castShadow: false, outline: 0 });
   return { yardGates };
 }

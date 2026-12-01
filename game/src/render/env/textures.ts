@@ -214,31 +214,6 @@ export function clothTexture(): THREE.CanvasTexture {
   return toTexture(c);
 }
 
-export function waterTexture(): THREE.CanvasTexture {
-  const S = 256;
-  const [c, ctx] = canvas(S, S);
-  ctx.fillStyle = "#7fcbe6";
-  ctx.fillRect(0, 0, S, S);
-  const rng = makeRng(71);
-  for (let i = 0; i < 40; i++) {
-    const x = rng() * S;
-    const y = rng() * S;
-    const w = range(rng, 20, 60);
-    ctx.strokeStyle = rng() < 0.7 ? "rgba(255,255,255,0.75)" : "rgba(190,235,248,0.9)";
-    ctx.lineWidth = range(rng, 2, 4);
-    ctx.lineCap = "round";
-    for (const dx of [0, -S, S]) {
-      for (const dy of [0, -S, S]) {
-        ctx.beginPath();
-        ctx.moveTo(x + dx, y + dy);
-        ctx.quadraticCurveTo(x + dx + w / 2, y + dy - 5, x + dx + w, y + dy);
-        ctx.stroke();
-      }
-    }
-  }
-  return toTexture(c);
-}
-
 /** Patched-cloth banner with a tear, drawn with alpha so the flag reads ragged. */
 export function flagTexture(): THREE.CanvasTexture {
   const [c, ctx] = canvas(128, 128);

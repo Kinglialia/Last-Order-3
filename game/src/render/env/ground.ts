@@ -47,13 +47,13 @@ function paintGround(): HTMLCanvasElement {
   const lctx = lo.getContext("2d");
   if (!lctx) throw new Error("2d canvas unavailable");
   lctx.setTransform(0.5, 0, 0, 0.5, -x0 * 0.5, -z0 * 0.5);
-  lctx.fillStyle = "#8ccb5e";
+  lctx.fillStyle = "#97d257";
   lctx.fillRect(x0, z0, wM, hM);
   const zone = (x: number, z: number, w: number, h: number, col: string): void => {
     lctx.fillStyle = col;
     lctx.fillRect(x, z, w, h);
   };
-  zone(0, 0, 72, 66, "rgba(96,170,70,0.45)");
+  zone(0, 0, 72, 66, "rgba(110,182,66,0.35)");
   zone(0, 66, 104, 54, "rgba(120,200,120,0.25)");
   zone(104, 0, 56, 120, "rgba(196,200,90,0.35)");
   zone(72, 0, 32, 66, "rgba(190,200,95,0.25)");
@@ -101,13 +101,27 @@ function paintGround(): HTMLCanvasElement {
     const x = x0 + rng() * wM;
     const z = z0 + rng() * hM;
     const t = rng();
-    ctx.strokeStyle = t < 0.45 ? "rgba(55,125,45,0.3)" : t < 0.85 ? "rgba(205,242,150,0.3)" : "rgba(35,100,35,0.35)";
+    ctx.strokeStyle = t < 0.45 ? "rgba(70,140,45,0.26)" : t < 0.85 ? "rgba(215,245,140,0.32)" : "rgba(50,115,40,0.3)";
     ctx.lineWidth = 0.09;
     const l = range(rng, 0.2, 0.45);
     ctx.beginPath();
     ctx.moveTo(x, z);
     ctx.lineTo(x + range(rng, -0.12, 0.12), z - l);
     ctx.stroke();
+  }
+
+  for (let i = 0; i < 170; i++) {
+    const cx = range(rng, minX, maxX);
+    const cz = range(rng, minZ, maxZ);
+    const spread = range(rng, 0.6, 1.6);
+    for (let k = 0; k < 26; k++) {
+      const x = cx + range(rng, -spread, spread);
+      const z = cz + range(rng, -spread, spread);
+      ctx.fillStyle = k % 9 === 0 ? "rgba(250,250,240,0.85)" : rng() < 0.5 ? "rgba(70,140,55,0.55)" : "rgba(95,165,70,0.5)";
+      ctx.beginPath();
+      ctx.arc(x, z, k % 9 === 0 ? 0.05 : range(rng, 0.08, 0.14), 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   const town = (): void => {
@@ -180,6 +194,7 @@ function paintGround(): HTMLCanvasElement {
     ctx.fillRect(x - r, z - r, r * 2, r * 2);
   };
   for (const gt of map.gates) worn(gt.pos[0], gt.pos[1], gt.width + 3, 0.75);
+  for (const j of [[80, 36], [38, 38], [80, 56], [44, 62], [96, 34], [152, 72]]) worn(j[0], j[1], ROAD_WIDTH, 0.5);
   for (const b of map.buildings) worn(b.center[0], b.center[1] + b.size[1] / 2 + 1, 4, 0.55);
   worn(map.landmarks.goblin_camp.center[0], map.landmarks.goblin_camp.center[1], map.landmarks.goblin_camp.radius, 0.6);
 
@@ -229,7 +244,8 @@ function paintGround(): HTMLCanvasElement {
     ctx.roundRect(pond.minX - grow, pond.minZ - grow, pond.maxX - pond.minX + grow * 2, pond.maxZ - pond.minZ + grow * 2, 4 + grow);
   };
   for (const s of streams) strokeLine(ctx, s, STREAM_CUT_WIDTH + 2.2, "rgba(70,120,60,0.55)");
-  for (const s of streams) strokeLine(ctx, s, STREAM_CUT_WIDTH + 1.0, "#7d5a36");
+  for (const s of streams) strokeLine(ctx, s, STREAM_CUT_WIDTH + 1.4, "rgba(80,95,55,0.6)");
+  for (const s of streams) strokeLine(ctx, s, STREAM_CUT_WIDTH + 0.7, "#5f4a33");
   ctx.fillStyle = "rgba(70,120,60,0.55)";
   pondPath(1.1);
   ctx.fill();
@@ -246,7 +262,7 @@ function paintGround(): HTMLCanvasElement {
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   // Mip levels average the edge too, so the border must be wide enough to stay grass at a distance.
-  ctx.strokeStyle = "#8ccb5e";
+  ctx.strokeStyle = "#97d257";
   ctx.lineWidth = 48;
   ctx.strokeRect(0, 0, c.width, c.height);
   return c;
@@ -355,7 +371,7 @@ export function buildGround(): THREE.Mesh {
   const { minX, maxX, minZ, maxZ } = map.bounds;
   const w = maxX - minX + APRON * 2;
   const h = maxZ - minZ + APRON * 2;
-  const geo = new THREE.PlaneGeometry(w, h, Math.round(w / 4), Math.round(h / 4));
+  const geo = new THREE.PlaneGeometry(w, h, Math.round(w / 8), Math.round(h / 8));
   geo.rotateX(-Math.PI / 2);
   geo.translate((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
   const pos = geo.attributes.position;

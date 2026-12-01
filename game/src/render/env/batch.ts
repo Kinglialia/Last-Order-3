@@ -106,8 +106,8 @@ export class Batch {
 
   constructor(private readonly cellSize = 40) {}
 
-  add(key: MatKey, geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, matrix?: THREE.Matrix4): void {
-    const g = prepare(geo, color, matrix, UV_SCALE[key], TILE[key]);
+  add(key: MatKey, geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, matrix?: THREE.Matrix4, keepNormals = false): void {
+    const g = prepare(geo, color, matrix, UV_SCALE[key], TILE[key], keepNormals);
     this.box.setFromBufferAttribute(g.attributes.position as THREE.BufferAttribute).getCenter(this.center);
     const cell = `${Math.floor(this.center.x / this.cellSize)},${Math.floor(this.center.z / this.cellSize)}`;
     const id = `batch|${cell}`;

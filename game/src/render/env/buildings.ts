@@ -58,66 +58,64 @@ function barnDoors(hero: Batch, b: BuildingData, rot: number, d: number): void {
   put(new THREE.BoxGeometry(1.0, 0.9, 0.1), "#3a2a20", mat4(0.6, 4.2, z));
 }
 
-function windmill(hero: Batch, root: THREE.Object3D, mats: Materials, b: BuildingData, rng: Rng): THREE.Group {
-  const r0 = Math.min(b.size[0], b.size[1]) / 2 - 0.4;
-  const tx = b.center[0] - b.size[0] / 2 + r0 + 0.1;
-  const tz = b.center[1] + 0.2;
+/**
+ * Gabled mill as in the concept: stone ground floor, timber-framed upper floor, steep tiled roof, sails on the North gable.
+ * The North gable faces the end of PATH_D03. Walls stay inside the 7 x 6 footprint; only the roof eaves overhang it, above head height.
+ */
+function windmill(hero: Batch, props: Batch, root: THREE.Object3D, mats: Materials, b: BuildingData, rng: Rng): THREE.Group {
+  const bodyX = 4.6;
+  const bodyZ = 4.0;
+  const wallH = 5.2;
+  const pitch = 1.2;
+  const minX = b.center[0] - b.size[0] / 2;
+  const maxX = b.center[0] + b.size[0] / 2;
+  const tx = minX + bodyX / 2 + 0.15;
+  const tz = b.center[1];
+  // rot -PI/2 turns the house's gable ends (local X) to North and South, and its door (local +Z) to the West.
+  house(hero, props, { x: tx, z: tz, w: bodyZ, d: bodyX, rot: -Math.PI / 2, wallH, wallKey: "plaster", chimney: false, roofColor: "#ffffff", baseH: 2.6, wallColor: "#fff4e2", pitch }, rng);
+  const roofH = (bodyX / 2) * pitch;
   const put = (key: Parameters<Batch["add"]>[0], geo: THREE.BufferGeometry, c: string, m: THREE.Matrix4): void => hero.add(key, geo, c, m);
-  const stoneH = 4.2;
-  const topH = 3.6;
-  put("stone", new THREE.CylinderGeometry(r0 * 0.9, r0, stoneH, 10), "#fff4e4", mat4(tx, stoneH / 2, tz));
-  put("plaster", new THREE.CylinderGeometry(r0 * 0.78, r0 * 0.9, topH, 8), "#ffffff", mat4(tx, stoneH + topH / 2, tz));
-  put("plain", new THREE.CylinderGeometry(r0 * 0.95, r0 * 0.95, 0.25, 10), "#8a5a34", mat4(tx, stoneH, tz));
-  const roofTop = stoneH + topH;
-  put("roof", new THREE.ConeGeometry(r0 * 1.12, 3.2, 10), "#ffffff", mat4(tx, roofTop + 1.6, tz));
-  put("plain", new THREE.SphereGeometry(0.2, 8, 6), "#8a5a34", mat4(tx, roofTop + 3.25, tz));
-  put("wood", new THREE.BoxGeometry(1.1, 1.9, 0.12), "#8f5a32", mat4(tx, 0.95, tz + r0 - 0.02));
-  put("plain", annular(0.55, 0.75, 0, Math.PI, 0.14), "#c9bfae", mat4(tx, 1.9, tz + r0));
-  for (const [a, y] of [[0.6, 2.6], [-0.9, 5.6], [2.3, 5.2]] as [number, number][]) {
-    const rr = y > stoneH ? r0 * 0.82 : r0 * 0.94;
-    put("plain", new THREE.BoxGeometry(0.6, 0.7, 0.1), "#3f6f8a", mat4(tx + Math.sin(a) * rr, y, tz + Math.cos(a) * rr, a));
-    put("plain", new THREE.BoxGeometry(0.75, 0.1, 0.16), "#7a4a2a", mat4(tx + Math.sin(a) * rr, y - 0.4, tz + Math.cos(a) * rr, a));
+  for (const sz of [-1, 1]) {
+    for (const sx of [-1, 1]) put("stone", new THREE.BoxGeometry(0.5, 2.7, 0.5), "#e6dccb", mat4(tx + sx * (bodyX / 2 - 0.05), 1.35, tz + sz * (bodyZ / 2 - 0.05)));
   }
-  const annexW = b.size[0] - 2 * r0 - 0.2;
-  if (annexW > 1) {
-    const ax = b.center[0] + b.size[0] / 2 - annexW / 2;
-    put("wood", new THREE.BoxGeometry(annexW, 2.4, 3.6), "#ffffff", mat4(ax, 1.2, b.center[1]));
-    put("roof", new THREE.BoxGeometry(annexW + 0.5, 0.16, 4.2), "#ffffff", mat4(ax, 2.7, b.center[1], 0, 0, -0.35));
-    for (let i = 0; i < 2; i++) {
-      put("wood", new THREE.CylinderGeometry(0.32, 0.32, 0.8, 8), "#a06a3a", mat4(ax + range(rng, -0.4, 0.4), 0.4, b.center[1] + b.size[1] / 2 - 0.4 - i * 0.7));
-    }
+
+  const annexX0 = tx + bodyX / 2 + 0.05;
+  const annexW = maxX - 0.1 - annexX0;
+  const ax = annexX0 + annexW / 2;
+  put("wood", new THREE.BoxGeometry(annexW, 2.3, 3.4), "#f0dcc0", mat4(ax, 1.15, tz + 0.4));
+  const lean = Math.atan2(0.7, annexW);
+  put("roof", new THREE.BoxGeometry(Math.hypot(annexW, 0.7) + 0.4, 0.16, 3.9), "#ffffff", mat4(ax, 2.65, tz + 0.4, 0, 0, -lean));
+  for (let i = 0; i < 2; i++) {
+    props.add("wood", new THREE.CylinderGeometry(0.3, 0.3, 0.75, 8), pick(rng, ["#a06a3a", "#8f5e34"]), mat4(ax + range(rng, -0.5, 0.5), 0.38, b.center[1] - b.size[1] / 2 + 0.4 + i * 0.62));
   }
-  const hub = new THREE.Vector3(tx, roofTop - 0.1, tz - r0 * 0.95);
+
+  const hub = new THREE.Vector3(tx, wallH + roofH * 0.6, tz - bodyZ / 2 - 0.65);
+  put("wood", new THREE.BoxGeometry(0.34, 0.34, 0.8), "#7a4a2a", mat4(hub.x, hub.y, hub.z + 0.42));
   const sails = new THREE.Group();
   sails.name = "windmill_sails";
   sails.position.copy(hub);
-  const sb = new Batch(1e6);
-  sb.add("plain", new THREE.CylinderGeometry(0.35, 0.35, 0.6, 8), "#7a4a2a", mat4(0, 0, 0, 0, Math.PI / 2));
-  // Tips stay above 2.2 m so the sails never sweep through a walking courier beside the footprint.
-  const armLen = 5.5;
+  const sb = new Batch(Infinity);
+  sb.add("wood", new THREE.CylinderGeometry(0.36, 0.36, 0.5, 8), "#7a4a2a", mat4(0, 0, 0, 0, Math.PI / 2));
+  sb.add("plain", new THREE.CylinderGeometry(0.16, 0.22, 0.2, 8), "#5a3a22", mat4(0, 0, -0.32, 0, Math.PI / 2));
+  // The farthest swept point is the outer lattice corner, SAIL_REACH out and armLen up; it stays 2.2 m above the ground.
+  const SAIL_REACH = 1.9;
+  const armLen = Math.sqrt((hub.y - 2.2) ** 2 - SAIL_REACH ** 2) - 0.05;
+  const cloth = armLen - 1.1;
   for (let k = 0; k < 4; k++) {
     const a = (k / 4) * Math.PI * 2 + 0.4;
-    const arm = mat4(0, 0, -0.3, 0, 0, a);
-    const add = (key: "wood" | "plain" | "cloth", geo: THREE.BufferGeometry, c: string, m: THREE.Matrix4): void =>
+    const arm = mat4(0, 0, -0.25, 0, 0, a);
+    const add = (key: "wood" | "plain", geo: THREE.BufferGeometry, c: string, m: THREE.Matrix4): void =>
       sb.add(key, geo, c, arm.clone().multiply(m));
-    add("wood", new THREE.BoxGeometry(0.2, armLen, 0.2), "#a8743f", mat4(0, armLen / 2, 0));
-    add("plain", new THREE.BoxGeometry(1.35, armLen - 1.4, 0.05), "#f2e5c4", mat4(0.78, armLen / 2 + 0.7, -0.06));
-    add("wood", new THREE.BoxGeometry(0.08, armLen - 1.2, 0.1), "#8d5a32", mat4(1.48, armLen / 2 + 0.7, -0.05));
-    for (let i = 0; i < 5; i++) add("wood", new THREE.BoxGeometry(1.5, 0.07, 0.09), "#8d5a32", mat4(0.76, 1.6 + i * ((armLen - 1.8) / 4), -0.1));
+    add("wood", new THREE.BoxGeometry(0.18, armLen, 0.18), "#a8743f", mat4(0, armLen / 2, 0));
+    add("plain", new THREE.BoxGeometry(1.7, cloth, 0.04), "#fbf0d4", mat4(0.95, 1.0 + cloth / 2, -0.07));
+    for (const x of [0.1, 1.82]) add("wood", new THREE.BoxGeometry(0.08, cloth + 0.1, 0.09), "#8d5a32", mat4(x, 1.0 + cloth / 2, -0.11));
+    for (let i = 0; i <= 4; i++) add("wood", new THREE.BoxGeometry(1.86, 0.07, 0.08), "#8d5a32", mat4(0.95, 1.0 + (i * cloth) / 4, -0.12));
   }
-  sb.build(sails, mats, { castShadow: true, outline: 0.03 });
+  sb.build(sails, mats, { castShadow: true, outline: 0.02 });
   root.add(sails);
   return sails;
 }
 
-function annular(r0: number, r1: number, a0: number, a1: number, depth: number): THREE.BufferGeometry {
-  const s = new THREE.Shape();
-  s.absarc(0, 0, r1, a0, a1, false);
-  s.absarc(0, 0, r0, a1, a0, true);
-  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 8 });
-  g.translate(0, 0, -depth / 2);
-  return g;
-}
 
 function watchHut(hero: Batch, props: Batch, b: BuildingData, rot: number, rng: Rng): void {
   const { w, d } = footprint(b, rot);
@@ -171,7 +169,7 @@ function goblinCamp(props: Batch, root: THREE.Object3D, rng: Rng): { fire: THREE
     const a = rng() * Math.PI * 2;
     const c = pick(rng, vegColors);
     const s = c === "#d9432f" ? 0.14 : range(rng, 0.22, 0.34);
-    props.add("plain", new THREE.IcosahedronGeometry(s, 1), c, mat4(pile[0] + Math.cos(a) * rr * rng(), s * 0.8 + layer * 0.32, pile[1] + Math.sin(a) * rr * rng(), rng() * 6, 0, 0, new THREE.Vector3(1, 0.85, 1)));
+    props.add("plain", new THREE.IcosahedronGeometry(s, 0), c, mat4(pile[0] + Math.cos(a) * rr * rng(), s * 0.8 + layer * 0.32, pile[1] + Math.sin(a) * rr * rng(), rng() * 6, 0, 0, new THREE.Vector3(1, 0.85, 1)));
   }
   for (let i = 0; i < 6; i++) props.add("plain", new THREE.ConeGeometry(0.06, 0.4, 5), "#f08a2a", mat4(pile[0] + range(rng, -1.6, 1.6), 0.07, pile[1] + range(rng, -1.6, 1.6), rng() * 6, 0, Math.PI / 2));
   const poleX = cx + 4;
@@ -211,7 +209,7 @@ function tomatoPlant(props: Batch, root: THREE.Object3D, mats: Materials, id: st
     props.add("plain", new THREE.IcosahedronGeometry(range(rng, 0.32, 0.45), 1), pick(rng, ["#3f8f35", "#4fa03e", "#5aae44"]), mat4(p[0] + Math.cos(a) * r, 0.45 + (i === 0 ? 0.35 : range(rng, 0, 0.2)), p[1] + Math.sin(a) * r, rng() * 6));
   }
   for (const [ox, oz] of [[-0.3, 0.2], [0.3, -0.2]]) props.add("wood", new THREE.CylinderGeometry(0.03, 0.03, 1.3, 4), "#9b6a3e", mat4(p[0] + ox, 0.65, p[1] + oz));
-  const fruit = new Batch(1e6);
+  const fruit = new Batch(Infinity);
   for (let i = 0; i < 11; i++) {
     const a = rng() * Math.PI * 2;
     const r = range(rng, 0.45, 0.62);
@@ -236,7 +234,7 @@ export function buildBuildings(hero: Batch, props: Batch, root: THREE.Object3D, 
     const at = { x: b.center[0], z: b.center[1], w, d, rot };
     switch (b.kind) {
       case "windmill":
-        sails = windmill(hero, root, mats, b, rng);
+        sails = windmill(hero, props, root, mats, b, rng);
         break;
       case "watch_hut":
         watchHut(hero, props, b, rot, rng);

@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { Batch, createMaterials } from "./batch";
 import { buildBuildings } from "./buildings";
+import { buildDressing } from "./dressing";
+import { buildFences } from "./fences";
 import { buildGround } from "./ground";
 import { map } from "./mapData";
 import { buildScatter, SHADOW_PROXY_LAYER } from "./scatter";
@@ -17,10 +19,10 @@ export interface EnvHandle {
   setResourceFull(id: string, full: boolean): void;
 }
 
-/** Morning sun: low from the East, a little to the South. */
-export const SUN_DIRECTION = new THREE.Vector3(1, 0.75, 0.35).normalize();
+/** Morning sun: low from the East, a little to the South, about 29 degrees up for long soft shadows. */
+export const SUN_DIRECTION = new THREE.Vector3(1, 0.58, 0.35).normalize();
 const SMOKE_PUFFS = 7;
-const HERO_OUTLINE = 0.025;
+const HERO_OUTLINE = 0.02;
 
 export function buildEnvironment(scene: THREE.Scene): EnvHandle {
   const root = new THREE.Group();
@@ -29,9 +31,9 @@ export function buildEnvironment(scene: THREE.Scene): EnvHandle {
   scene.background = SKY_HORIZON.clone();
   scene.fog = new THREE.Fog(SKY_HORIZON.clone(), 120, 430);
 
-  const hemi = new THREE.HemisphereLight(0xd6ecff, 0x8aa45a, 1.15);
+  const hemi = new THREE.HemisphereLight(0xdcefff, 0xa4bf62, 1.2);
   root.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffe8c4, 2.5);
+  const sun = new THREE.DirectionalLight(0xffdcaa, 2.7);
   sun.name = "sun";
   const cx = (map.bounds.minX + map.bounds.maxX) / 2;
   const cz = (map.bounds.minZ + map.bounds.maxZ) / 2;
@@ -48,6 +50,9 @@ export function buildEnvironment(scene: THREE.Scene): EnvHandle {
   sc.far = 300;
   sun.shadow.bias = -0.0008;
   sun.shadow.normalBias = 0.04;
+  // three r187 maps PCFSoftShadowMap to PCF; the radius is what blurs the edge now.
+  sun.shadow.radius = 3;
+  sun.shadow.intensity = 0.8;
   sc.layers.enable(SHADOW_PROXY_LAYER);
   root.add(sun, sun.target);
 
@@ -59,13 +64,15 @@ export function buildEnvironment(scene: THREE.Scene): EnvHandle {
   const water = buildWater(root, props);
   const walls = buildWalls(hero, props, root, mats);
   const buildings = buildBuildings(hero, props, root, mats);
-  buildScatter(root, mats);
+  buildScatter(root, mats, props);
+  buildFences(props);
+  buildDressing(props);
   hero.build(root, mats, { castShadow: true, outline: HERO_OUTLINE });
   props.build(root, mats, { castShadow: true, outline: 0 });
   const sky = buildSky();
   root.add(sky.group);
 
-  const smokeGeo = prepare(new THREE.IcosahedronGeometry(1, 1), "#ffffff");
+  const smokeGeo = prepare(new THREE.IcosahedronGeometry(1, 0), "#ffffff");
   const smokeMat = mats.plain;
   const smoke = new THREE.InstancedMesh(smokeGeo, smokeMat, buildings.smoke.length * SMOKE_PUFFS);
   smoke.name = "smoke";
@@ -82,7 +89,7 @@ export function buildEnvironment(scene: THREE.Scene): EnvHandle {
 
   const update = (dt: number, time: number): void => {
     buildings.sails.rotation.z -= dt * 0.55;
-    water.texture.offset.set(-time * 0.05, time * 0.01);
+    water.time.value = time;
     sky.clouds.position.x = cloudBase + Math.sin(time * 0.008) * 90;
     let i = 0;
     for (let src = 0; src < buildings.smoke.length; src++) {
