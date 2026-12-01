@@ -183,7 +183,7 @@ async function start(): Promise<void> {
     const pz = mix(previous.player.z, current.player.z, alpha);
     courier.root.position.set(px, 0, pz);
     courier.root.rotation.y = yawFromHeading(mixHeading(previous.player.heading, current.player.heading, alpha));
-    courier.update(dt, game.player.speed, balance.PLAYER_01.run_speed);
+    if (courier.update(dt, game.player.speed, balance.PLAYER_01.run_speed)) vfx.dust({ x: px, z: pz });
 
     game.enemies.forEach((enemy, i) => {
       const a = previous.enemies[i];

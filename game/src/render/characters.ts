@@ -29,6 +29,10 @@ export class CourierView {
   private oneShotLeft = 0;
   private flash = 0;
   private readonly materials: THREE.MeshToonMaterial[] = [];
+  private model!: THREE.Object3D;
+  private baseY = 0;
+  private lastYaw = 0;
+  private lastStep = 0;
 
   static async load(url: string, height: number): Promise<CourierView> {
     const gltf = await new GLTFLoader().loadAsync(url);
@@ -51,6 +55,8 @@ export class CourierView {
       mesh.frustumCulled = false;
       addOutline(mesh, 0.012 / scale);
     }
+    view.model = model;
+    view.baseY = model.position.y;
     view.root.add(model);
     view.mixer = new THREE.AnimationMixer(model);
     for (const clip of gltf.animations) {
@@ -58,7 +64,7 @@ export class CourierView {
       view.upper.set(clip.name, view.mixer.clipAction(parts.upper));
       view.lower.set(clip.name, view.mixer.clipAction(parts.lower));
     }
-    for (const name of ["Idle_Loop", "Jog_Fwd_Loop", "Sprint_Loop"]) {
+    for (const name of ["Idle_Loop", "Jog_Fwd_Loop"]) {
       for (const set of [view.upper, view.lower]) {
         const action = set.get(name);
         if (!action) throw new Error(`courier model has no "${name}" clip`);
@@ -113,12 +119,29 @@ export class CourierView {
     this.playUpper("Hit_Chest", 1.8);
   }
 
-  update(dt: number, speed: number, runSpeed: number): void {
-    const base = speed < 0.3 ? "Idle_Loop" : speed < runSpeed * 0.8 ? "Jog_Fwd_Loop" : "Sprint_Loop";
-    this.setBase(base, 0.15);
-    const rate = base === "Idle_Loop" ? 1 : base === "Jog_Fwd_Loop" ? THREE.MathUtils.clamp(speed / 3.2, 0.7, 1.5) : speed / runSpeed;
+  /** Returns true on the frames a foot lands, for dust. */
+  update(dt: number, speed: number, runSpeed: number): boolean {
+    // The sprint clip leans far forward and reads heavy on this short body, so the whole run uses
+    // the upright jog at a quick cadence. The sprint clip stays for the Dash milestone.
+    const base = speed < 0.3 ? "Idle_Loop" : "Jog_Fwd_Loop";
+    this.setBase(base, 0.1);
+    const rate = base === "Idle_Loop" ? 1 : THREE.MathUtils.clamp(0.9 + 0.75 * (speed / runSpeed), 0.9, 1.65);
     this.upper.get(base)!.timeScale = rate;
     this.lower.get(base)!.timeScale = rate;
+
+    const running = base !== "Idle_Loop";
+    const cycle = this.lower.get("Jog_Fwd_Loop")!;
+    const phase = (cycle.time / cycle.getClip().duration) * Math.PI * 2;
+    const bounce = running ? Math.abs(Math.sin(phase)) * 0.06 * (speed / runSpeed) : 0;
+    const yaw = this.root.rotation.y;
+    const turn = dt > 0 ? Math.atan2(Math.sin(yaw - this.lastYaw), Math.cos(yaw - this.lastYaw)) / dt : 0;
+    this.lastYaw = yaw;
+    const bank = running ? THREE.MathUtils.clamp(-turn * 0.045, -0.3, 0.3) : 0;
+    const k = Math.min(1, dt * 12);
+    this.model.position.y = this.baseY + bounce;
+    this.model.rotation.z += (bank - this.model.rotation.z) * k;
+    const step = running && Math.floor(phase / Math.PI) !== this.lastStep;
+    this.lastStep = Math.floor(phase / Math.PI);
     if (this.oneShot) {
       this.oneShotLeft -= dt;
       if (this.oneShotLeft <= 0.12) {
@@ -133,6 +156,7 @@ export class CourierView {
     this.flash = Math.max(this.flash - dt, 0);
     const tint = this.flash > 0 ? 1 + 2.5 * (this.flash / 0.25) : 1;
     for (const m of this.materials) m.emissive.setRGB((tint - 1) * 0.35, 0, 0);
+    return step;
   }
 }
 

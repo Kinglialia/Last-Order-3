@@ -73,6 +73,7 @@ export class Vfx {
   private readonly icons: Record<Exclude<StatusIcon, null>, THREE.SpriteMaterial>;
   private readonly capGeometry = new THREE.ConeGeometry(0.45, 0.25, 5);
   private readonly ghostMaterials: THREE.MeshBasicMaterial[] = [];
+  private readonly dustMaterials: THREE.MeshBasicMaterial[] = [];
   private readonly splats = new Map<string, { mesh: THREE.Mesh; age: number; effectEnd: number }>();
 
   constructor(private readonly b: Balance) {
@@ -315,6 +316,20 @@ export class Vfx {
     this.stain(pos, this.b.THROW_FEEL_01.wall_splat_diameter, this.b.THROW_FEEL_01.ground_stain_lifetime);
   }
 
+  /** A small puff where a running foot lands. */
+  dust(pos: V2): void {
+    const material = this.dustMaterials.pop() ?? new THREE.MeshBasicMaterial({ color: 0xd9b98a, transparent: true, depthWrite: false });
+    const puff = new THREE.Mesh(this.fruitGeometry, material);
+    puff.position.set(pos.x, 0.08, pos.z);
+    this.addTimed(puff, 0.32, (t) => {
+      const k = t.age / t.life;
+      puff.scale.setScalar(0.08 + 0.2 * k);
+      puff.position.y = 0.08 + 0.18 * k;
+      material.opacity = 0.55 * (1 - k);
+      if (k > 0.9 && !this.dustMaterials.includes(material)) this.dustMaterials.push(material);
+    });
+  }
+
   reward(pos: THREE.Vector3): void {
     for (let i = 0; i < 16; i++) {
       const coin = new THREE.Mesh(this.circleGeometry, new THREE.MeshBasicMaterial({ color: i % 3 ? 0xffd23a : 0xfff6b0, side: THREE.DoubleSide }));
@@ -338,7 +353,7 @@ export class Vfx {
         t.object.removeFromParent();
         const material = (t.object as THREE.Mesh).material as THREE.Material | undefined;
         if (material && this.ghostMaterials.length < 64 && material.userData.ghost) this.ghostMaterials.push(material as THREE.MeshBasicMaterial);
-        else if (material && material !== this.fruitMaterial && material !== this.shadowMaterial) material.dispose();
+        else if (material && material !== this.fruitMaterial && material !== this.shadowMaterial && !this.dustMaterials.includes(material as THREE.MeshBasicMaterial)) material.dispose();
         this.timed.splice(i, 1);
       } else {
         t.tick(t, dt);
