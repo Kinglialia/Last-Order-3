@@ -63,8 +63,9 @@ describe("the first throw of D01 (Map M1 section 10, GDD 3.5)", () => {
     const events = run(game, 1.5, press("throwPressed"));
 
     expect(events.some((e) => e.type === "throw_released")).toBe(true);
+    expect(events.some((e) => e.type === "enemy_alert"), "G01 must not notice the courier before the fruit lands").toBe(false);
     expect(game.tomatoes).toBe(2);
-    expect(dist(game.player.pos, g01.anchor)).toBeLessThanOrEqual(8.01);
+    expect(dist(game.player.pos, g01.anchor)).toBeLessThanOrEqual(8.02);
     expect(dist(game.player.pos, v2(56, 44))).toBeLessThanOrEqual(2.2);
     expect(events.some((e) => e.type === "fruit_hit" && e.targetId === "G01")).toBe(true);
 

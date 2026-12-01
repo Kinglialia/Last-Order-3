@@ -25,6 +25,8 @@ export type Balance = typeof balanceJson;
 export const TICK = 1 / 60;
 const HAND_HEIGHT = 1.2;
 const BODY_HIT_HEIGHT = 0.7;
+/** The auto-approach stops this far outside the range line, so equal throw range and detection radius do not trigger an alert. */
+const RANGE_SLACK = 0.02;
 
 export interface InputFrame {
   /** x: right is positive. y: back is positive. Length is at most 1. */
@@ -253,7 +255,7 @@ export class Game {
       this.pending = { targetId: target.id };
       return;
     }
-    if (dist(target.pos, this.player.pos) <= this.balance.FRUIT_TOMATO_01.throw_range) {
+    if (dist(target.pos, this.player.pos) <= this.balance.FRUIT_TOMATO_01.throw_range + RANGE_SLACK) {
       this.startSwing(target.id, events);
     } else {
       this.approach = { targetId: target.id, time: 0, travelled: 0 };
@@ -297,7 +299,7 @@ export class Game {
     const next = this.enemy(queued.targetId);
     const valid =
       next &&
-      dist(next.pos, this.player.pos) <= this.balance.FRUIT_TOMATO_01.throw_range &&
+      dist(next.pos, this.player.pos) <= this.balance.FRUIT_TOMATO_01.throw_range + RANGE_SLACK &&
       this.world.hasLineOfSight(this.player.pos, next.pos);
     if (valid) this.startSwing(next.id, events);
   }
@@ -439,6 +441,7 @@ export class Game {
     }
     const rate = wanted > pl.speed ? p.acceleration : p.deceleration;
     pl.speed = moveToward(pl.speed, wanted, rate * dt);
+    if (this.approach) pl.speed = Math.min(pl.speed, wanted);
     pl.pos = this.world.resolve(add(pl.pos, scale(pl.moveDir, pl.speed * dt)), p.body_radius, bodies);
     const moved = sub(pl.pos, before);
     // A courier who runs into a wall slows to the real speed, so the camera does not see a run in place.
@@ -463,8 +466,8 @@ export class Game {
       this.approach = null;
       return 0;
     }
-    const range = this.balance.FRUIT_TOMATO_01.throw_range;
-    if (dist(target.pos, this.player.pos) <= range) {
+    const gap = dist(target.pos, this.player.pos) - this.balance.FRUIT_TOMATO_01.throw_range;
+    if (gap <= RANGE_SLACK) {
       // The courier plants both feet: a slide past the range line would walk it into the detection radius.
       this.player.speed = 0;
       this.startSwing(target.id, events);
@@ -478,6 +481,6 @@ export class Game {
       return 0;
     }
     this.player.moveDir = norm(sub(target.pos, this.player.pos));
-    return p.run_speed;
+    return Math.min(p.run_speed, (gap - RANGE_SLACK / 2) / dt);
   }
 }

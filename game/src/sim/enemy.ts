@@ -71,7 +71,7 @@ export class Goblin {
 
   private sees(player: PlayerView, world: World): boolean {
     const g = this.b.GOBLIN_MEADOW_01;
-    return dist(this.pos, player.pos) <= g.detection_radius && world.hasLineOfSight(this.pos, player.pos);
+    return dist(this.pos, player.pos) < g.detection_radius && world.hasLineOfSight(this.pos, player.pos);
   }
 
   applyFear(fromPos: V2, events: GameEvent[]): void {

@@ -60,9 +60,13 @@ Claude decided:
 - A wild tomato pick is instant. The design gives no duration for it.
 - After the auto-approach reaches throw range, the courier stops at once. A slide would carry it into the 8 m detection radius.
 - A death respawns the courier at the map spawn, because the town is not built.
+- G01 faces West into its crate, with its back to the road, as the final play concept shows. Map M1 9.1 says East. Detection covers 360 degrees, so the rule result is the same.
+- The auto-approach stops 2 cm outside the throw range. Throw range and Goblin detection radius are both 8 m, and the spec wants the first throw to land before G01 notices the courier.
+- The art reference is `art_style_concepts/final/maps/1_meadow_play.png` and `1_meadow_overview.png`.
 
 ## Open questions
 
 - Should the two wall thresholds and the pick duration become Balance keys? The owner or the designer decides.
-- The M1 map concept (`v4_maps/1_meadow_overview.png`) is not approved. The build follows it and Map M1 section 14.1. A new approved concept can change the look.
+- The map JSON holds only what D01 needs. The dike, the mill yard walls, the X = 92 wall and the weak fences of later orders are not in it yet.
+- The willow island is about 3 m wide at X = 56 in the JSON stream lines, and `PATH_D03` runs over water there. Fix the stream lines when D03 is built.
 - Frame rate on a real phone. This run measures on a desktop browser only, unless a device is connected.
