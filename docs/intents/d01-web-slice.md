@@ -1,0 +1,68 @@
+# Intent: D01 web slice
+
+## Problem
+
+The game has a full design set but no playable build. The owner said: "Em làm bằng threejs chạy trên web trước đi, okie mình sẽ port sang godot sau", and "anh cầm game ngon, đẹp, chạy mượt". Art must match the concept art as closely as possible.
+
+## Outcome
+
+A player opens one web page on a phone or a desktop and plays order D01 "Cú ném đầu tiên" of map M1 from the town gate to customer N01.
+
+- The courier (model `courier_v5_7000.glb`) runs with a touch joystick or WASD under the BACK camera.
+- The tomato button throws with the four beats of `THROW_FEEL_01`. Goblin G01 blocks the stone gate, takes Fear, and runs.
+- The player can also pass G01 with no fruit, as Map M1 section 10 describes.
+- The Action button delivers the parcel to N01 and pays the D01 reward once.
+- `npm test` passes. The tests state the design rules, with section references.
+- Screenshots match the M1 concept. The frame rate is measured and reported.
+
+## Surfaces
+
+- Players: one static web page (`game/dist`).
+- The later Godot port: `game/src/sim` and `game/data` are the parts to port line by line.
+- Designers: `game/data/balance.json` and `game/data/map_m1.json` hold every number.
+
+## Constraints
+
+- GDD 16.3 and 16.4: every gameplay number comes from config. Config keys match Balance Master keys. Code names are English. UI text is Vietnamese.
+- `game/src/sim` does not import three.js or touch the DOM. It runs at a fixed 60 ticks per second.
+- Characters use models when a model exists. Everything else is built in code.
+- Monsters are wild animals or monsters, never livestock.
+- Placeholders go in `game/PLACEHOLDER_REGISTRY.md`.
+
+## Out of scope
+
+- Dash. D01 unlocks it on delivery, so the next milestone adds it.
+- The town, the order board, save and load, audio.
+- Orders D02 to D06, bees, boars, the squirrel, and the 17 other monsters. G02A and G02B stand at their gap because D01 shows them from far.
+- Terrain height. The lookout hill is drawn but the ground is flat.
+- Enemy pathfinding. Goblins steer straight and slide along walls.
+- The floor-height rules of the camera document (section 3.2), foliage arm rules, and the dev camera modes.
+- Tap on a monster to choose a target, and the on-screen test for targets.
+
+## Decisions
+
+The owner decided:
+
+- three.js on the web first, Godot later.
+- Characters use models. The rest is code.
+- "Decide everything yourself" for the remaining choices.
+
+Claude decided:
+
+- First milestone is order D01 on map M1.
+- Stack: Vite, TypeScript, three.js, Vitest.
+- The rules live in a pure simulation layer so the Godot port rewrites only the render layer.
+- The BACK camera is a port of the playtested algorithm in `Camera design docs/Thiet_ke_camera_Chuyen_Hang_Cuoi.md`.
+- The build starts at `SPAWN_FROM_TOWN` with the D01 parcel and 3 tomatoes, because the town is not built.
+- G01, G02A, G02B and N01 are procedural stand-ins until models exist.
+- Level data that the Map Spec does not give is marked `_assumed` in `map_m1.json`: the garden wall polygon, wall heights, and the town wall.
+- Walls lower than 2.5 m do not pull the camera in. Walls of 1.4 m or more block sight. These two thresholds are code constants in `world.ts`, not Balance keys.
+- A wild tomato pick is instant. The design gives no duration for it.
+- After the auto-approach reaches throw range, the courier stops at once. A slide would carry it into the 8 m detection radius.
+- A death respawns the courier at the map spawn, because the town is not built.
+
+## Open questions
+
+- Should the two wall thresholds and the pick duration become Balance keys? The owner or the designer decides.
+- The M1 map concept (`v4_maps/1_meadow_overview.png`) is not approved. The build follows it and Map M1 section 14.1. A new approved concept can change the look.
+- Frame rate on a real phone. This run measures on a desktop browser only, unless a device is connected.
