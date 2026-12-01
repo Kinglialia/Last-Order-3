@@ -10,13 +10,17 @@ export const yawFromHeading = (heading: number): number => heading + Math.PI;
 const LOWER_BODY = /^(Root|Hips|.*(UpperLeg|LowerLeg|Foot|Toes).*)\./;
 const THROW_RELEASE_FRACTION = 0.42;
 /** Share of the sprint clip at full run speed. More than this leans the short body too far forward. */
-const SPRINT_SHARE = 0.45;
+const SPRINT_SHARE = 0.25;
+/** Backward pitch added while running, in radians, so the short body does not dive head first. */
+const UPRIGHT_SPINE = 0.14;
+const UPRIGHT_NECK = 0.16;
 const BLEND_RATE = 9;
 const MAX_CADENCE = 2.4;
 const OVERLAY_FADE = 0.12;
 
 function splitClip(clip: THREE.AnimationClip): { upper: THREE.AnimationClip; lower: THREE.AnimationClip } {
-  const upper = clip.tracks.filter((t) => !LOWER_BODY.test(t.name));
+  // The backpack is driven by a spring in CourierView, so the clips must not move it.
+  const upper = clip.tracks.filter((t) => !LOWER_BODY.test(t.name) && !t.name.startsWith("Backpack."));
   const lower = clip.tracks.filter((t) => LOWER_BODY.test(t.name));
   return {
     upper: new THREE.AnimationClip(`${clip.name}_upper`, clip.duration, upper),
@@ -26,6 +30,8 @@ function splitClip(clip: THREE.AnimationClip): { upper: THREE.AnimationClip; low
 
 const LOCOMOTION = ["Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop"] as const;
 type Gait = (typeof LOCOMOTION)[number];
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+const PACK_SWING = new THREE.Quaternion();
 
 interface GaitInfo {
   upper: THREE.AnimationAction;
@@ -61,6 +67,14 @@ export class CourierView {
   private overlayLeft = 0;
   private overlayWeight = 0;
   private flash = 0;
+  private spine: THREE.Object3D | null = null;
+  private neck: THREE.Object3D | null = null;
+  private backpack: THREE.Object3D | null = null;
+  private readonly backpackRest = new THREE.Quaternion();
+  private readonly uprightSpine = new THREE.Quaternion();
+  private readonly uprightNeck = new THREE.Quaternion();
+  private packAngle = 0;
+  private packVelocity = 0;
   private readonly materials: THREE.MeshToonMaterial[] = [];
 
   static async load(url: string, height: number): Promise<CourierView> {
@@ -86,6 +100,10 @@ export class CourierView {
     }
     view.model = model;
     view.baseY = model.position.y;
+    view.spine = model.getObjectByName("Spine") ?? null;
+    view.neck = model.getObjectByName("Neck") ?? null;
+    view.backpack = model.getObjectByName("Backpack") ?? null;
+    if (view.backpack) view.backpackRest.copy(view.backpack.quaternion);
     view.root.add(model);
     view.mixer = new THREE.AnimationMixer(model);
     for (const clip of gltf.animations) {
@@ -236,7 +254,15 @@ export class CourierView {
       gait.upper.setEffectiveWeight(gait.weight * base);
       gait.lower.setEffectiveWeight(gait.weight);
     }
+    // The mixer rewrites a bone only when its value changes, so last frame's correction is taken off first.
+    this.spine?.quaternion.multiply(this.uprightSpine.invert());
+    this.neck?.quaternion.multiply(this.uprightNeck.invert());
     this.mixer.update(dt);
+    const run = jog.weight + sprint.weight;
+    this.uprightSpine.setFromAxisAngle(X_AXIS, -UPRIGHT_SPINE * run);
+    this.uprightNeck.setFromAxisAngle(X_AXIS, -UPRIGHT_NECK * run);
+    this.spine?.quaternion.multiply(this.uprightSpine);
+    this.neck?.quaternion.multiply(this.uprightNeck);
 
     // Body language of the physics: lean into acceleration, sit back on a stop, bank into a turn.
     const accel = dt > 0 ? (speed - this.lastSpeed) / dt : 0;
@@ -245,11 +271,21 @@ export class CourierView {
     const turn = dt > 0 ? Math.atan2(Math.sin(yaw - this.lastYaw), Math.cos(yaw - this.lastYaw)) / dt : 0;
     this.lastYaw = yaw;
     const settle = 1 - Math.exp(-dt * 9);
-    this.lean += (THREE.MathUtils.clamp(accel * 0.012, -0.16, 0.2) - this.lean) * settle;
+    this.lean += (THREE.MathUtils.clamp(accel * 0.006, -0.1, 0.07) - this.lean) * settle;
     this.bank += (THREE.MathUtils.clamp(-turn * 0.035 * moving, -0.22, 0.22) - this.bank) * settle;
     this.model.rotation.x = this.lean;
     this.model.rotation.z = this.bank;
     this.model.position.y = this.baseY;
+
+    if (this.backpack && dt > 0) {
+      // The pack sits on the back and lags the body: it swings back on a start, forward on a stop,
+      // and bounces twice per cycle with the footfalls (GDD 3.8.1: "balo nảy có lực").
+      const drive = -accel * 0.004 + Math.sin(this.phase * Math.PI * 4) * 0.05 * run;
+      const target = THREE.MathUtils.clamp(drive, -0.22, 0.22);
+      this.packVelocity += ((target - this.packAngle) * 180 - this.packVelocity * 16) * dt;
+      this.packAngle = THREE.MathUtils.clamp(this.packAngle + this.packVelocity * dt, -0.3, 0.3);
+      this.backpack.quaternion.copy(this.backpackRest).multiply(PACK_SWING.setFromAxisAngle(X_AXIS, this.packAngle));
+    }
 
     this.flash = Math.max(this.flash - dt, 0);
     const tint = this.flash > 0 ? 1 + 2.5 * (this.flash / 0.25) : 1;
