@@ -20,6 +20,7 @@ Add `?stats` to the address to see the frame rate, draw calls and triangles.
 | Run | Drag on the left half | W A S D or arrows |
 | Throw a tomato | Tomato button | E or J |
 | Deliver, pick | Action button | Q, K or Enter |
+| Turn the camera | Drag on the right half | Z and C, or drag with the mouse |
 | Camera behind, look back | Tap or hold 180° | F |
 
 ## Layout

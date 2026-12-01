@@ -46,6 +46,7 @@ The owner decided:
 - three.js on the web first, Godot later.
 - Characters use models. The rest is code.
 - "Decide everything yourself" for the remaining choices.
+- The courier must not feel heavy, and the player must be able to turn the camera by hand (2026-12-02, after the first play). GDD 13 gives the release camera no manual turn, so this is a change to the control scheme that the owner asked for. A drag on the right half of the screen turns the view. The numbers are in `balance.json` `CAMERA_MANUAL` and are not in the Balance Master yet.
 
 Claude decided:
 

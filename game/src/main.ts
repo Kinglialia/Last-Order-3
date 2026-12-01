@@ -66,7 +66,10 @@ async function start(): Promise<void> {
 
   const game = new Game(map);
   const balance = game.balance;
-  const hud = new Hud(document.body, balance.UI_01.ui_joystick_radius);
+  const hud = new Hud(document.body, balance.UI_01.ui_joystick_radius, {
+    degPerPixel: balance.CAMERA_MANUAL.camera_manual_yaw_deg_per_px,
+    keyDegPerSecond: balance.CAMERA_MANUAL.camera_manual_key_yaw_speed,
+  });
   hud.onRestart = () => location.reload();
   const vfx = new Vfx(balance);
   scene.add(vfx.root);
@@ -166,7 +169,7 @@ async function start(): Promise<void> {
     accumulator += real;
     let ticks = 0;
     while (accumulator >= TICK && ticks < MAX_CATCH_UP_TICKS) {
-      const input = scripted ?? hud.read(true);
+      const input = scripted ?? hud.read(true, TICK);
       previous = current;
       for (const event of game.step(TICK, input)) handle(event);
       current = snapshot(game);
@@ -257,7 +260,7 @@ async function start(): Promise<void> {
   };
 
   document.getElementById("loading")?.classList.add("done");
-  hud.say("Kéo nửa trái màn hình để chạy. Đi theo mũi tên.", 4);
+  hud.say("Nửa trái: chạy. Vuốt nửa phải: xoay góc nhìn.", 5);
   frame();
 }
 

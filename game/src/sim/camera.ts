@@ -57,6 +57,8 @@ export class BackCamera {
   private headingTime = 0;
   private swinging = false;
   private wait = 0;
+  /** While this runs, the leash is off too: any automatic turn would pull against the finger. */
+  private manualHold = 0;
   private goal: number | null = null;
   private lookBack = false;
   private pressTime = -1;
@@ -118,6 +120,21 @@ export class BackCamera {
     this.restTime = 0;
     this.headingTime = 0;
     this.cutTo(s.facingHeading, s);
+  }
+
+  /**
+   * Manual turn by the player. The automatic turn waits camera_back_action_delay afterwards,
+   * as it does after the 180 button, so it does not pull against the finger.
+   */
+  turnBy(deltaYaw: number, s: CameraSubject): void {
+    this.yaw = wrapAngle(this.yaw + deltaYaw);
+    this.speed = 0;
+    this.goal = null;
+    this.swinging = false;
+    this.headingTime = 0;
+    this.wait = this.c.camera_back_action_delay;
+    this.manualHold = this.c.camera_back_action_delay;
+    this.syncLeash(s);
   }
 
   shake(amplitude: number, duration: number): void {
@@ -200,13 +217,14 @@ export class BackCamera {
       this.headingTime = 0;
     }
     this.wait = Math.max(this.wait - dt, 0);
+    this.manualHold = Math.max(this.manualHold - dt, 0);
 
     let target = this.yaw;
     let leashing = false;
     let swinging = false;
     if (this.goal !== null) {
       target = this.goal;
-    } else if (moving && !this.lookBack && Math.abs(angleDifference(this.yaw, heading)) < degToRad(c.camera_back_away_deg)) {
+    } else if (this.manualHold === 0 && moving && !this.lookBack && Math.abs(angleDifference(this.yaw, heading)) < degToRad(c.camera_back_away_deg)) {
       if (this.wait === 0 && (this.swinging || this.headingTime >= c.camera_back_recenter_delay)) {
         swinging = true;
         target = heading;

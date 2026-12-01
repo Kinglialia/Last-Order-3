@@ -326,6 +326,17 @@ describe("BACK camera (GDD 13, CAMERA_01)", () => {
     expect(Math.abs(angleDifference(heading0!, headingOf(game.player.vel)))).toBeLessThan((1 * Math.PI) / 180);
   });
 
+  it("turns by hand at once, and the automatic turn waits 1.2 s before it takes over again", () => {
+    const game = gameAt(80, 40);
+    run(game, 0.3);
+    const yaw = game.cameraPose.yaw;
+    game.step(TICK, { ...NO_INPUT, lookYaw: 0.5 });
+    expect(angleDifference(yaw, game.cameraPose.yaw)).toBeCloseTo(0.5, 5);
+    const held = game.cameraPose.yaw;
+    run(game, 1, stick(0, -1));
+    expect(Math.abs(angleDifference(held, game.cameraPose.yaw))).toBeLessThan(0.02);
+  });
+
   it("does not circle when the courier runs toward the camera", () => {
     const game = gameAt(80, 40);
     run(game, 0.3);

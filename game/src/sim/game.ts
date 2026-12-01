@@ -34,6 +34,8 @@ export interface InputFrame {
   throwPressed: boolean;
   actionPressed: boolean;
   flipHeld: boolean;
+  /** Manual camera turn for this tick, in radians. Positive turns the view to the left. */
+  lookYaw?: number;
 }
 
 export const NO_INPUT: InputFrame = { stick: { x: 0, y: 0 }, throwPressed: false, actionPressed: false, flipHeld: false };
@@ -244,6 +246,7 @@ export class Game {
     }
     this.stepProjectiles(dt, events);
     const target = this.swing || this.approach ? this.enemy((this.swing ?? this.approach)!.targetId) : this.throwTarget();
+    if (input.lookYaw) this.camera.turnBy(input.lookYaw, this.player);
     this.cameraPose = this.camera.update(dt, this.player, this.world, target ? target.pos : null, input.flipHeld);
     return events;
   }

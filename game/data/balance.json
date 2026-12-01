@@ -151,5 +151,10 @@
   },
   "UI_01": {
     "ui_joystick_radius": 60
+  },
+  "CAMERA_MANUAL": {
+    "_note": "Added 2026-12-02 on the owner's request for manual camera turn. Not in the Balance Master yet (label A).",
+    "camera_manual_yaw_deg_per_px": 0.28,
+    "camera_manual_key_yaw_speed": 120
   }
 }

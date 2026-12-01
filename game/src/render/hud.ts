@@ -30,6 +30,9 @@ export class Hud {
   private touchStick = { x: 0, y: 0 };
   private stickPointer: number | null = null;
   private stickOrigin = { x: 0, y: 0 };
+  private lookPointer: number | null = null;
+  private lookLastX = 0;
+  private lookPixels = 0;
   private throwLatch = false;
   private actionLatch = false;
   private flipHeld = false;
@@ -38,7 +41,11 @@ export class Hud {
   private progressShown = -1;
   onRestart: () => void = () => {};
 
-  constructor(parent: HTMLElement, private readonly stickRadius: number) {
+  constructor(
+    parent: HTMLElement,
+    private readonly stickRadius: number,
+    private readonly look: { degPerPixel: number; keyDegPerSecond: number },
+  ) {
     this.root = el("div", "hud", parent);
     this.hearts = el("div", "hearts", this.root);
     this.order = el("div", "order", this.root);
@@ -85,6 +92,8 @@ export class Hud {
     const release = (): void => {
       this.keys.clear();
       this.stickPointer = null;
+      this.lookPointer = null;
+      this.lookPixels = 0;
       this.touchStick = { x: 0, y: 0 };
       this.flipHeld = false;
       this.base.classList.remove("on");
@@ -109,8 +118,15 @@ export class Hud {
   }
 
   private stickDown(e: PointerEvent): void {
-    if (this.stickPointer !== null || (e.target as HTMLElement).closest("button, .result")) return;
-    if (e.clientX > window.innerWidth * 0.5) return;
+    if ((e.target as HTMLElement).closest("button, .result")) return;
+    if (e.clientX > window.innerWidth * 0.5) {
+      if (this.lookPointer === null) {
+        this.lookPointer = e.pointerId;
+        this.lookLastX = e.clientX;
+      }
+      return;
+    }
+    if (this.stickPointer !== null) return;
     this.stickPointer = e.pointerId;
     this.stickOrigin = { x: e.clientX, y: e.clientY };
     this.base.style.left = `${e.clientX}px`;
@@ -120,6 +136,11 @@ export class Hud {
   }
 
   private stickMove(e: PointerEvent): void {
+    if (e.pointerId === this.lookPointer) {
+      this.lookPixels += e.clientX - this.lookLastX;
+      this.lookLastX = e.clientX;
+      return;
+    }
     if (e.pointerId !== this.stickPointer) return;
     let x = (e.clientX - this.stickOrigin.x) / this.stickRadius;
     let y = (e.clientY - this.stickOrigin.y) / this.stickRadius;
@@ -133,6 +154,7 @@ export class Hud {
   }
 
   private stickUp(e: PointerEvent): void {
+    if (e.pointerId === this.lookPointer) this.lookPointer = null;
     if (e.pointerId !== this.stickPointer) return;
     this.stickPointer = null;
     this.touchStick = { x: 0, y: 0 };
@@ -140,8 +162,12 @@ export class Hud {
   }
 
   /** Reads one input frame. Button presses stay latched until a sim tick takes them. */
-  read(consume: boolean): InputFrame {
+  read(consume: boolean, dt = 0): InputFrame {
     const k = this.keys;
+    const keyTurn = (k.has("KeyZ") || k.has("Comma") ? 1 : 0) - (k.has("KeyC") || k.has("Period") ? 1 : 0);
+    // Dragging the view to the right brings the scene on the left into view, like turning a globe.
+    const lookYaw = ((this.lookPixels * this.look.degPerPixel + keyTurn * this.look.keyDegPerSecond * dt) * Math.PI) / 180;
+    if (consume) this.lookPixels = 0;
     let x = (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0);
     let y = (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0) - (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0);
     if (x !== 0 && y !== 0) {
@@ -154,6 +180,7 @@ export class Hud {
       throwPressed: this.throwLatch,
       actionPressed: this.actionLatch,
       flipHeld: this.flipHeld || k.has("KeyF"),
+      lookYaw,
     };
     if (consume) this.throwLatch = this.actionLatch = false;
     return frame;
