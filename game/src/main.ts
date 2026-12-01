@@ -71,7 +71,9 @@ async function start(): Promise<void> {
   const vfx = new Vfx(balance);
   scene.add(vfx.root);
 
-  const courier = await CourierView.load("./models/courier_v5_7000.glb", balance.PLAYER_01.courier_height);
+  // A host that cannot serve .glb files hands the model over as a promise of a blob address.
+  const hosted = (window as unknown as { __lo3Assets?: { courier?: Promise<string> } }).__lo3Assets?.courier;
+  const courier = await CourierView.load((await hosted) ?? "./models/courier_v5_7000.glb", balance.PLAYER_01.courier_height);
   scene.add(courier.root);
 
   const goblins = game.enemies.map((e) => {
@@ -236,7 +238,7 @@ async function start(): Promise<void> {
 
     if (real > 0) fpsSmooth += (1 / real - fpsSmooth) * 0.05;
     debug.fps = fpsSmooth;
-    if (params.has("stats")) {
+    if (params.has("stats") || location.hash === "#stats") {
       hud.setStats(`${fpsSmooth.toFixed(0)} fps\n${renderer.info.render.calls} calls\n${(renderer.info.render.triangles / 1000).toFixed(0)}k tris\nq${qualityStep}`);
     }
     // A phone that cannot hold the frame rate gives up sharpness first, then shadows.
