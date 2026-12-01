@@ -12,7 +12,7 @@ const THROW_RELEASE_FRACTION = 0.42;
 /** Share of the sprint clip at full run speed. More than this leans the short body too far forward. */
 const SPRINT_SHARE = 0.45;
 const BLEND_RATE = 9;
-const MAX_CADENCE = 2.1;
+const MAX_CADENCE = 2.4;
 const OVERLAY_FADE = 0.12;
 
 function splitClip(clip: THREE.AnimationClip): { upper: THREE.AnimationClip; lower: THREE.AnimationClip } {
@@ -113,7 +113,11 @@ export class CourierView {
     return view;
   }
 
-  /** Samples one cycle and returns how far the feet travel over the ground, in metres. */
+  /**
+   * Ground one cycle covers when the planted foot does not slide, in metres.
+   * While a foot is planted it moves back under the body at exactly the ground speed, so the clip's
+   * own speed is the backward speed of the foot during its low, planted part of the cycle.
+   */
   private measureStride(action: THREE.AnimationAction, scale: number): number {
     const foot = this.model.getObjectByName("LeftFoot");
     const hips = this.model.getObjectByName("Hips");
@@ -121,28 +125,38 @@ export class CourierView {
     const duration = action.getClip().duration;
     const p = new THREE.Vector3();
     const h = new THREE.Vector3();
-    let min = Infinity;
-    let max = -Infinity;
     const idle = this.lower.get("Idle_Loop")!;
     idle.setEffectiveWeight(0);
     action.setEffectiveWeight(1);
-    const samples = 32;
+    const samples = 48;
+    const forward: number[] = [];
+    const height: number[] = [];
     for (let i = 0; i < samples; i++) {
       action.time = (i / samples) * duration;
       this.mixer.update(0);
       this.model.updateMatrixWorld(true);
       foot.getWorldPosition(p);
       hips.getWorldPosition(h);
-      const forward = p.z - h.z;
-      min = Math.min(min, forward);
-      max = Math.max(max, forward);
+      forward.push(p.z - h.z);
+      height.push(p.y);
     }
     action.setEffectiveWeight(0);
     idle.setEffectiveWeight(1);
     action.time = 0;
     this.mixer.update(0);
-    // Each foot sweeps the range once per cycle while it is planted, and the two feet alternate.
-    return Math.max((max - min) * 2, 0.2 * scale);
+    const low = Math.min(...height);
+    const band = (Math.max(...height) - low) * 0.2;
+    const step = duration / samples;
+    const speeds: number[] = [];
+    for (let i = 0; i < samples; i++) {
+      const next = (i + 1) % samples;
+      const back = (forward[i] - forward[next]) / step;
+      if (height[i] <= low + band && height[next] <= low + band && back > 0) speeds.push(back);
+    }
+    if (speeds.length === 0) return 0.5 * scale;
+    speeds.sort((a, b) => a - b);
+    const planted = speeds[Math.floor(speeds.length * 0.6)];
+    return planted * duration;
   }
 
   private playUpper(name: string, timeScale: number): void {
