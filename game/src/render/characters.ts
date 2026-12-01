@@ -9,6 +9,11 @@ export const yawFromHeading = (heading: number): number => heading + Math.PI;
 
 const LOWER_BODY = /^(Root|Hips|.*(UpperLeg|LowerLeg|Foot|Toes).*)\./;
 const THROW_RELEASE_FRACTION = 0.42;
+/** Share of the sprint clip at full run speed. More than this leans the short body too far forward. */
+const SPRINT_SHARE = 0.45;
+const BLEND_RATE = 9;
+const MAX_CADENCE = 2.1;
+const OVERLAY_FADE = 0.12;
 
 function splitClip(clip: THREE.AnimationClip): { upper: THREE.AnimationClip; lower: THREE.AnimationClip } {
   const upper = clip.tracks.filter((t) => !LOWER_BODY.test(t.name));
@@ -19,20 +24,44 @@ function splitClip(clip: THREE.AnimationClip): { upper: THREE.AnimationClip; low
   };
 }
 
+const LOCOMOTION = ["Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop"] as const;
+type Gait = (typeof LOCOMOTION)[number];
+
+interface GaitInfo {
+  upper: THREE.AnimationAction;
+  lower: THREE.AnimationAction;
+  duration: number;
+  /** Ground the feet cover in one cycle, measured from the clip on this model. */
+  stride: number;
+  /** Speed at which this clip's feet do not slide. */
+  speed: number;
+  weight: number;
+}
+
+/**
+ * Courier model view. Locomotion is a speed-driven blend of walk, jog and sprint whose phases stay
+ * locked, and the cycle rate follows the ground speed so the feet match the ground.
+ */
 export class CourierView {
   readonly root = new THREE.Group();
   private mixer!: THREE.AnimationMixer;
-  private readonly upper = new Map<string, THREE.AnimationAction>();
-  private readonly lower = new Map<string, THREE.AnimationAction>();
-  private currentBase = "";
-  private oneShot: THREE.AnimationAction | null = null;
-  private oneShotLeft = 0;
-  private flash = 0;
-  private readonly materials: THREE.MeshToonMaterial[] = [];
   private model!: THREE.Object3D;
   private baseY = 0;
-  private lastYaw = 0;
+  private readonly upper = new Map<string, THREE.AnimationAction>();
+  private readonly lower = new Map<string, THREE.AnimationAction>();
+  private readonly gaits = new Map<Gait, GaitInfo>();
+  private idleWeight = 1;
+  private phase = 0;
   private lastStep = 0;
+  private lastYaw = 0;
+  private lastSpeed = 0;
+  private lean = 0;
+  private bank = 0;
+  private overlay: THREE.AnimationAction | null = null;
+  private overlayLeft = 0;
+  private overlayWeight = 0;
+  private flash = 0;
+  private readonly materials: THREE.MeshToonMaterial[] = [];
 
   static async load(url: string, height: number): Promise<CourierView> {
     const gltf = await new GLTFLoader().loadAsync(url);
@@ -64,45 +93,70 @@ export class CourierView {
       view.upper.set(clip.name, view.mixer.clipAction(parts.upper));
       view.lower.set(clip.name, view.mixer.clipAction(parts.lower));
     }
-    for (const name of ["Idle_Loop", "Jog_Fwd_Loop"]) {
+    for (const name of ["Idle_Loop", ...LOCOMOTION]) {
       for (const set of [view.upper, view.lower]) {
         const action = set.get(name);
         if (!action) throw new Error(`courier model has no "${name}" clip`);
         action.play();
-        action.setEffectiveWeight(0);
+        action.setEffectiveWeight(name === "Idle_Loop" ? 1 : 0);
       }
     }
-    view.setBase("Idle_Loop", 0);
+    for (const name of LOCOMOTION) {
+      const upper = view.upper.get(name)!;
+      const lower = view.lower.get(name)!;
+      // The mixer does not advance these: update() sets their time from one shared phase.
+      upper.timeScale = lower.timeScale = 0;
+      const duration = lower.getClip().duration;
+      const stride = view.measureStride(lower, scale);
+      view.gaits.set(name, { upper, lower, duration, stride, speed: stride / duration, weight: 0 });
+    }
     return view;
   }
 
-  private setBase(name: string, fade: number): void {
-    if (name === this.currentBase) return;
-    for (const set of [this.upper, this.lower]) {
-      const next = set.get(name)!;
-      const prev = set.get(this.currentBase);
-      next.enabled = true;
-      next.setEffectiveWeight(1);
-      if (prev && fade > 0) next.crossFadeFrom(prev, fade, false);
-      else prev?.setEffectiveWeight(0);
+  /** Samples one cycle and returns how far the feet travel over the ground, in metres. */
+  private measureStride(action: THREE.AnimationAction, scale: number): number {
+    const foot = this.model.getObjectByName("LeftFoot");
+    const hips = this.model.getObjectByName("Hips");
+    if (!foot || !hips) return 1;
+    const duration = action.getClip().duration;
+    const p = new THREE.Vector3();
+    const h = new THREE.Vector3();
+    let min = Infinity;
+    let max = -Infinity;
+    const idle = this.lower.get("Idle_Loop")!;
+    idle.setEffectiveWeight(0);
+    action.setEffectiveWeight(1);
+    const samples = 32;
+    for (let i = 0; i < samples; i++) {
+      action.time = (i / samples) * duration;
+      this.mixer.update(0);
+      this.model.updateMatrixWorld(true);
+      foot.getWorldPosition(p);
+      hips.getWorldPosition(h);
+      const forward = p.z - h.z;
+      min = Math.min(min, forward);
+      max = Math.max(max, forward);
     }
-    this.currentBase = name;
+    action.setEffectiveWeight(0);
+    idle.setEffectiveWeight(1);
+    action.time = 0;
+    this.mixer.update(0);
+    // Each foot sweeps the range once per cycle while it is planted, and the two feet alternate.
+    return Math.max((max - min) * 2, 0.2 * scale);
   }
 
-  /** Plays a clip once on the upper body while the legs keep the run or idle clip. */
   private playUpper(name: string, timeScale: number): void {
     const action = this.upper.get(name);
     if (!action) return;
-    this.oneShot?.stop();
+    this.overlay?.stop();
     action.reset();
     action.setLoop(THREE.LoopOnce, 1);
-    action.clampWhenFinished = false;
+    action.clampWhenFinished = true;
     action.timeScale = timeScale;
-    action.setEffectiveWeight(1);
+    action.setEffectiveWeight(0);
     action.play();
-    this.oneShot = action;
-    this.oneShotLeft = action.getClip().duration / timeScale;
-    this.upper.get(this.currentBase)?.setEffectiveWeight(0);
+    this.overlay = action;
+    this.overlayLeft = action.getClip().duration / timeScale;
   }
 
   throwNow(swingDuration: number): void {
@@ -121,42 +175,83 @@ export class CourierView {
 
   /** Returns true on the frames a foot lands, for dust. */
   update(dt: number, speed: number, runSpeed: number): boolean {
-    // The sprint clip leans far forward and reads heavy on this short body, so the whole run uses
-    // the upright jog at a quick cadence. The sprint clip stays for the Dash milestone.
-    const base = speed < 0.3 ? "Idle_Loop" : "Jog_Fwd_Loop";
-    this.setBase(base, 0.1);
-    const rate = base === "Idle_Loop" ? 1 : THREE.MathUtils.clamp(0.9 + 0.75 * (speed / runSpeed), 0.9, 1.65);
-    this.upper.get(base)!.timeScale = rate;
-    this.lower.get(base)!.timeScale = rate;
+    const walk = this.gaits.get("Walk_Loop")!;
+    const jog = this.gaits.get("Jog_Fwd_Loop")!;
+    const sprint = this.gaits.get("Sprint_Loop")!;
 
-    const running = base !== "Idle_Loop";
-    const cycle = this.lower.get("Jog_Fwd_Loop")!;
-    const phase = (cycle.time / cycle.getClip().duration) * Math.PI * 2;
-    const bounce = running ? Math.abs(Math.sin(phase)) * 0.06 * (speed / runSpeed) : 0;
+    // Targets: idle below a crawl, then walk, jog and a share of sprint as the speed passes each clip's own speed.
+    const moving = THREE.MathUtils.smoothstep(speed, 0.15, 0.9);
+    const toJog = THREE.MathUtils.smoothstep(speed, walk.speed * 0.9, Math.max(jog.speed, walk.speed * 1.6));
+    const toSprint = THREE.MathUtils.smoothstep(speed, jog.speed * 1.1, Math.max(runSpeed, jog.speed * 1.6)) * SPRINT_SHARE;
+    const targets: [GaitInfo, number][] = [
+      [walk, moving * (1 - toJog)],
+      [jog, moving * toJog * (1 - toSprint)],
+      [sprint, moving * toJog * toSprint],
+    ];
+    const k = 1 - Math.exp(-dt * BLEND_RATE);
+    this.idleWeight += (1 - moving - this.idleWeight) * k;
+    let stride = 0;
+    let total = 0;
+    for (const [gait, target] of targets) {
+      gait.weight += (target - gait.weight) * k;
+      stride += gait.weight * gait.stride;
+      total += gait.weight;
+    }
+    if (total > 1e-3) {
+      stride /= total;
+      // Feet follow the ground. The cap keeps very short legs from a blur at full speed.
+      const rate = THREE.MathUtils.clamp(speed / stride, 0.6, MAX_CADENCE);
+      this.phase = (this.phase + rate * dt) % 1;
+    }
+
+    this.overlayLeft -= dt;
+    const overlayTarget = this.overlay && this.overlayLeft > OVERLAY_FADE ? 1 : 0;
+    this.overlayWeight += (overlayTarget - this.overlayWeight) * (1 - Math.exp(-dt / (OVERLAY_FADE / 3)));
+    if (this.overlay) {
+      this.overlay.setEffectiveWeight(this.overlayWeight);
+      if (this.overlayLeft <= 0 && this.overlayWeight < 0.02) {
+        this.overlay.stop();
+        this.overlay = null;
+      }
+    }
+    const base = 1 - this.overlayWeight;
+    this.upper.get("Idle_Loop")!.setEffectiveWeight(this.idleWeight * base);
+    this.lower.get("Idle_Loop")!.setEffectiveWeight(this.idleWeight);
+    for (const [gait] of targets) {
+      gait.upper.time = gait.lower.time = this.phase * gait.duration;
+      gait.upper.setEffectiveWeight(gait.weight * base);
+      gait.lower.setEffectiveWeight(gait.weight);
+    }
+    this.mixer.update(dt);
+
+    // Body language of the physics: lean into acceleration, sit back on a stop, bank into a turn.
+    const accel = dt > 0 ? (speed - this.lastSpeed) / dt : 0;
+    this.lastSpeed = speed;
     const yaw = this.root.rotation.y;
     const turn = dt > 0 ? Math.atan2(Math.sin(yaw - this.lastYaw), Math.cos(yaw - this.lastYaw)) / dt : 0;
     this.lastYaw = yaw;
-    const bank = running ? THREE.MathUtils.clamp(-turn * 0.045, -0.3, 0.3) : 0;
-    const k = Math.min(1, dt * 12);
-    this.model.position.y = this.baseY + bounce;
-    this.model.rotation.z += (bank - this.model.rotation.z) * k;
-    const step = running && Math.floor(phase / Math.PI) !== this.lastStep;
-    this.lastStep = Math.floor(phase / Math.PI);
-    if (this.oneShot) {
-      this.oneShotLeft -= dt;
-      if (this.oneShotLeft <= 0.12) {
-        this.oneShot.fadeOut(0.12);
-        this.upper.get(this.currentBase)?.setEffectiveWeight(1).fadeIn(0.12);
-        this.oneShot = null;
-      } else {
-        this.upper.get(this.currentBase)?.setEffectiveWeight(0);
-      }
-    }
-    this.mixer.update(dt);
+    const settle = 1 - Math.exp(-dt * 9);
+    this.lean += (THREE.MathUtils.clamp(accel * 0.012, -0.16, 0.2) - this.lean) * settle;
+    this.bank += (THREE.MathUtils.clamp(-turn * 0.035 * moving, -0.22, 0.22) - this.bank) * settle;
+    this.model.rotation.x = this.lean;
+    this.model.rotation.z = this.bank;
+    this.model.position.y = this.baseY;
+
     this.flash = Math.max(this.flash - dt, 0);
     const tint = this.flash > 0 ? 1 + 2.5 * (this.flash / 0.25) : 1;
     for (const m of this.materials) m.emissive.setRGB((tint - 1) * 0.35, 0, 0);
+
+    const stepIndex = Math.floor(this.phase * 2);
+    const step = moving > 0.6 && speed > 2.5 && stepIndex !== this.lastStep;
+    this.lastStep = stepIndex;
     return step;
+  }
+
+  /** Measured clip speeds, for the debug overlay and tests in the browser. */
+  gaitSpeeds(): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const [name, g] of this.gaits) out[name] = g.speed;
+    return out;
   }
 }
 
