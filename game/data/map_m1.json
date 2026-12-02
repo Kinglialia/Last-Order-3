@@ -1,0 +1,92 @@
+{
+  "_source": "design/04_Map_M1_Dong_Co_v3.md. Coordinates are [X, Z] in metres. +X is East, +Z is South.",
+  "_assumed": "The spec gives the garden wall as a bounding box plus the yard of N01. The exact wall polygon, wall heights, the gate arch size and the town wall are level data chosen for this build (label A).",
+  "bounds": { "minX": 0, "maxX": 160, "minZ": 0, "maxZ": 120 },
+  "spawn": { "id": "SPAWN_FROM_TOWN", "pos": [80, 3.5], "facing": [0, 1] },
+  "paths": {
+    "PATH_HUB": [[80, 3.5], [80, 20], [80, 36]],
+    "PATH_D01": [[80, 3.5], [80, 20], [80, 36], [66, 42], [56, 44], [46, 44], [38, 38], [28, 36], [20, 42], [14, 52], [8, 62]],
+    "PATH_D02": [[38, 38], [28, 36], [25, 36], [18, 28], [14, 18], [8, 8]],
+    "PATH_D03": [[80, 36], [80, 56], [62, 64], [44, 62], [44, 70.5], [44, 75.5], [50, 77.5], [56, 79], [56, 86], [56.5, 94], [72, 98]],
+    "PATH_D04": [[80, 36], [96, 34], [110, 38], [118, 42], [136, 48], [146, 56], [152, 72]],
+    "PATH_D05": [[96, 34], [124, 30], [150, 42], [156, 60], [152, 72], [150, 76], [148, 80], [148, 84], [148, 100], [148, 112]],
+    "PATH_D06": [[80, 56], [80, 70.5]],
+    "RETURN_D01": [[8, 62], [14, 62], [30, 64], [44, 62], [62, 64], [80, 56], [80, 36]],
+    "RETURN_D02": [[8, 8], [20, 6], [40, 5], [62, 6], [74, 10], [80, 12]]
+  },
+  "stream": {
+    "width": 3.5,
+    "centerline": [[0, 72], [24, 73], [44, 72.2], [58, 77], [64, 80], [72, 76], [80, 74.5], [88, 74], [102, 80], [106, 96], [105, 120]],
+    "south_branch": [[24, 73], [30, 82], [44, 83.5], [56, 83], [64, 80]]
+  },
+  "bridges": [
+    { "id": "PLANK_03", "from": [44, 70.5], "to": [44, 74], "width": 3, "broken": false },
+    { "id": "BRIDGE_BEE_03", "from": [56, 80], "to": [56, 86], "width": 3, "broken": false },
+    { "id": "BRIDGE_RETURN_01", "from": [80, 70.5], "to": [80, 78.5], "width": 3, "broken": true }
+  ],
+  "walls": [
+    { "id": "GARDEN_E_N", "kind": "stone", "from": [46, 28], "to": [46, 43], "height": 1.5 },
+    { "id": "GARDEN_E_S", "kind": "stone", "from": [46, 45], "to": [46, 58], "height": 1.5 },
+    { "id": "GARDEN_N_W", "kind": "stone", "from": [12, 28], "to": [16.3, 28], "height": 1.5 },
+    { "id": "GARDEN_N_E", "kind": "stone", "from": [19.7, 28], "to": [46, 28], "height": 1.5 },
+    { "id": "GARDEN_S", "kind": "stone", "from": [46, 58], "to": [14, 58], "height": 1.5 },
+    { "id": "GARDEN_W", "kind": "stone", "from": [12, 28], "to": [12, 50], "height": 1.5 },
+    { "id": "YARD_N", "kind": "stone", "from": [12, 50], "to": [2, 50], "height": 1.5 },
+    { "id": "YARD_W", "kind": "stone", "from": [2, 50], "to": [2, 69.5], "height": 1.5 },
+    { "id": "YARD_S", "kind": "stone", "from": [2, 69.5], "to": [14, 69.5], "height": 1.5 },
+    { "id": "YARD_E_N", "kind": "stone", "from": [14, 58], "to": [14, 60.5], "height": 1.5 },
+    { "id": "YARD_E_S", "kind": "stone", "from": [14, 63.5], "to": [14, 69.5], "height": 1.5 },
+    { "id": "TOWN_WALL_W", "kind": "town", "from": [56, 0], "to": [77.5, 0], "height": 5 },
+    { "id": "TOWN_WALL_E", "kind": "town", "from": [82.5, 0], "to": [104, 0], "height": 5 }
+  ],
+  "gates": [
+    { "id": "GATE_STONE_01", "kind": "stone_arch", "pos": [46, 44], "axis": "z", "width": 2.0 },
+    { "id": "GAP_D02", "kind": "stone_gap", "pos": [18, 28], "axis": "x", "width": 3.4 },
+    { "id": "SHORTCUT_D01", "kind": "yard_gate", "pos": [14, 62], "axis": "z", "width": 3.0, "open_flag": "shortcut_D01_open" },
+    { "id": "EXIT_TOWN_N", "kind": "town_gate", "pos": [80, 0], "axis": "x", "width": 5.0, "closed": true }
+  ],
+  "buildings": [
+    { "id": "HOUSE_N01", "kind": "garden_house", "center": [8, 66.5], "size": [6, 5] },
+    { "id": "WATCH_N02", "kind": "watch_hut", "center": [5, 5], "size": [5, 5] },
+    { "id": "MILL_N03", "kind": "windmill", "center": [74, 102.5], "size": [7, 6] },
+    { "id": "WORKSHOP_N04", "kind": "workshop", "center": [155, 75], "size": [6, 5] },
+    { "id": "FARMHOUSE_N05", "kind": "farmhouse", "center": [148, 116.5], "size": [6, 5] },
+    { "id": "SHED_N06", "kind": "field_shed", "center": [45, 114], "size": [6, 5] },
+    { "id": "BARN_A", "kind": "barn", "center": [131, 84], "size": [9, 7] },
+    { "id": "BARN_B", "kind": "barn", "center": [140, 92], "size": [9, 7] }
+  ],
+  "landmarks": {
+    "lookout_hill": { "center": [80, 20], "radius": 11, "height": 2 },
+    "goblin_camp": { "center": [52, 20], "radius": 12 },
+    "willow_island": { "minX": 28, "maxX": 58, "minZ": 74.5, "maxZ": 80.5 },
+    "lotus_pond": { "minX": 60, "maxX": 80, "minZ": 106, "maxZ": 120 }
+  },
+  "fields": [
+    { "id": "FIELD_NORTH_A", "minX": 16, "maxX": 44, "minZ": 30, "maxZ": 35, "crop": "cabbage" },
+    { "id": "FIELD_GARDEN_B", "minX": 24, "maxX": 44, "minZ": 47, "maxZ": 56, "crop": "carrot" },
+    { "id": "FIELD_OUT_C", "minX": 50, "maxX": 70, "minZ": 26, "maxZ": 36, "crop": "cabbage" }
+  ],
+  "npcs": [
+    { "id": "N01", "role": "gardener", "pos": [8, 62], "facing": [0, -1], "order": "D01" }
+  ],
+  "enemies": [
+    { "id": "G01", "balance": "GOBLIN_MEADOW_01", "anchor": [46, 44], "rest_facing": [-1, 0], "idle": "rummage_crate" },
+    { "id": "G02A", "balance": "GOBLIN_MEADOW_01", "anchor": [17.15, 28], "rest_facing": [0, 1], "idle": "sit" },
+    { "id": "G02B", "balance": "GOBLIN_MEADOW_01", "anchor": [18.85, 28], "rest_facing": [0, 1], "idle": "sit" }
+  ],
+  "resources": [
+    { "id": "RES_M1_TOMATO_01", "kind": "wild_tomato", "pos": [32, 44], "yield": 2 }
+  ],
+  "observation_points": [
+    { "id": "OBS_HUB", "pos": [80, 20] },
+    { "id": "OBS_G01", "pos": [56, 44] }
+  ],
+  "orders": {
+    "D01": {
+      "title": "Cú ném đầu tiên",
+      "customer": "N01",
+      "guide_path": "PATH_D01",
+      "on_deliver_flags": ["delivery_D01_completed", "reward_D01_claimed", "shortcut_D01_open", "dash_unlocked"]
+    }
+  }
+}

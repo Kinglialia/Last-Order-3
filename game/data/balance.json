@@ -1,0 +1,160 @@
+{
+  "_source": "design/02_Balance_Master_v2.md. Key names match the Balance Master. Change a number there first, then here.",
+  "PLAYER_01": {
+    "courier_height": 1.6,
+    "body_radius": 0.35,
+    "min_run_speed": 2,
+    "run_speed": 5.5,
+    "acceleration": 18,
+    "deceleration": 22,
+    "turn_speed_deg": 720,
+    "joystick_deadzone": 0.15,
+    "target_acquisition_radius": 11,
+    "auto_approach_timeout": 0.75,
+    "auto_approach_path_limit": 2,
+    "health_hearts_start": 3,
+    "standard_enemy_hit_damage": 0.5,
+    "hit_protection_after_damage": 0.5,
+    "hit_recoil_distance": 0.5,
+    "hit_recoil_duration": 0.15,
+    "refund_used_items_after_death": false,
+    "low_health_warning_threshold": 0.5
+  },
+  "PERCEPTION": {
+    "detection_los_required": true,
+    "search_duration": 2.0,
+    "look_around_before_return": 1.0,
+    "give_up_distance_hold": 1.0,
+    "return_home_speed": 3.0,
+    "move_during_windup": false,
+    "body_block_gap": 0.7
+  },
+  "GOBLIN_MEADOW_01": {
+    "detection_radius": 8,
+    "initial_alert_duration": 1,
+    "chase_speed": 6.5,
+    "attack_start_distance": 1.8,
+    "melee_hit_distance": 1.8,
+    "attack_windup": 0.7,
+    "aim_locked_last": 0.3,
+    "attack_recovery": 1.0,
+    "give_up_player_distance": 12,
+    "give_up_los_lost": 3.0,
+    "home_leash_radius": 10,
+    "body_radius": 0.45,
+    "tomato_immune": false
+  },
+  "FRUIT_TOMATO_01": {
+    "throw_range": 8,
+    "projectile_speed": 14,
+    "targets": 1,
+    "effect": "FX_FEAR"
+  },
+  "FRUIT_COMMON": {
+    "fruit_hit_radius": 0.25,
+    "fruit_consumption": 1,
+    "throw_animation_duration": 0.35,
+    "fruit_pending_command_capacity": 1,
+    "fruit_can_throw_while_running": true
+  },
+  "THROW_FEEL_01": {
+    "aim_ring_start_radius": 1.8,
+    "aim_ring_end_radius": 0.6,
+    "release_flash_duration": 0.1,
+    "arc_peak_height_ratio": 0.375,
+    "fruit_shadow": true,
+    "flight_scale_start": 1.0,
+    "flight_scale_end": 2.5,
+    "flight_scale_ease_exponent": 2.2,
+    "fruit_spin_speed": 14,
+    "end_pulse_count": 3,
+    "end_pulse_duration": 0.05,
+    "end_pulse_amplitude": 0.25,
+    "fruit_visual_radius": 0.15,
+    "trail_fade_duration": 0.18,
+    "hitstop_duration": 0.06,
+    "hit_shake_amplitude": 0.16,
+    "hit_shake_duration": 0.2,
+    "splat_cover_ratio": 0.65,
+    "splat_spread_duration": 0.15,
+    "droplet_count_min": 8,
+    "droplet_count_max": 12,
+    "droplet_distance_min": 0.5,
+    "droplet_distance_max": 1.5,
+    "ground_stain_diameter": 1.2,
+    "hit_freeze_duration": 0.4,
+    "splat_end_opacity": 0.5,
+    "splat_fade_out_duration": 5,
+    "ground_stain_lifetime": 8,
+    "wall_splat_diameter": 1.8
+  },
+  "FX_FEAR": {
+    "duration": 3.0,
+    "flee_speed_goblin": 5.0
+  },
+  "DELIVERY_01": {
+    "delivery_interaction_radius": 1.5,
+    "delivery_action_duration": 0.6,
+    "npc_front_clear_radius": 3,
+    "D01": {
+      "gold": 20,
+      "xp": 10,
+      "tomatoes_on_accept": 3,
+      "unlocks_dash": true
+    }
+  },
+  "CAMERA_01": {
+    "camera_back_distance": 5.5,
+    "camera_back_pitch_deg": 18,
+    "camera_back_fov": 55,
+    "camera_back_yaw_speed": 40,
+    "camera_back_recenter_delay": 0.8,
+    "camera_back_yaw_ease": 0.3,
+    "camera_back_leash_smooth": 0.3,
+    "camera_back_leash_dead_deg": 3,
+    "camera_back_action_delay": 1.2,
+    "camera_back_away_deg": 110,
+    "camera_back_cut_deg": 30,
+    "camera_back_look_back_hold": 0.2,
+    "camera_back_input_resync": 0.2,
+    "camera_back_input_turn_deg": 30,
+    "camera_back_input_firm": 0.5,
+    "camera_back_look_ahead": 2,
+    "camera_back_look_ahead_speed": 1,
+    "camera_back_arm_hold": 0.25,
+    "camera_back_arm_return": 0.8,
+    "camera_back_min_arm": 2.5,
+    "camera_look_height": 1.6,
+    "camera_max_pitch_deg": 65,
+    "camera_lift_lerp": 6,
+    "camera_follow_lerp": 9,
+    "camera_collision_radius": 0.35,
+    "camera_target_bias_max": 2,
+    "camera_back_rest_deg": 1,
+    "camera_back_heading_tolerance_deg": 10,
+    "camera_moving_speed_ratio": 0.5,
+    "courier_chest_height": 1,
+    "camera_back_arm_return_tau_count": 3,
+    "camera_back_leash_min_arm": 0.01,
+    "camera_back_leash_smooth_floor": 0.001,
+    "camera_hit_shake": 0.1,
+    "camera_shake_duration": 0.25,
+    "camera_button_size_dp": 56
+  },
+  "INTERACT_01": {
+    "harvest_action_duration": 1.0,
+    "wild_pick_yield": 2,
+    "action_approach_limit": 1.5
+  },
+  "PORTAL_COMMON": {
+    "resource_respawn_play_time": 300
+  },
+  "UI_01": {
+    "ui_joystick_radius": 60
+  },
+  "CAMERA_MANUAL": {
+    "_note": "Added 2026-12-02 on the owner's request for manual camera turn. Not in the Balance Master yet (label A).",
+    "camera_manual_yaw_deg_per_px": 0.28,
+    "camera_manual_key_yaw_speed": 120
+  }
+}
