@@ -76,7 +76,7 @@ async function start(): Promise<void> {
 
   // A host that cannot serve .glb files hands the model over as a promise of a blob address.
   const hosted = (window as unknown as { __lo3Assets?: { courier?: Promise<string> } }).__lo3Assets?.courier;
-  const courier = await CourierView.load((await hosted) ?? "./models/courier_v5_7000.glb", balance.PLAYER_01.courier_height);
+  const courier = await CourierView.load((await hosted) ?? "./models/courier_v5_7000_kaykit.glb", balance.PLAYER_01.courier_height);
   scene.add(courier.root);
 
   const goblins = game.enemies.map((e) => {

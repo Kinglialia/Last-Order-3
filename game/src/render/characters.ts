@@ -10,10 +10,10 @@ export const yawFromHeading = (heading: number): number => heading + Math.PI;
 const LOWER_BODY = /^(Root|Hips|.*(UpperLeg|LowerLeg|Foot|Toes).*)\./;
 const THROW_RELEASE_FRACTION = 0.42;
 /** Share of the sprint clip at full run speed. More than this leans the short body too far forward. */
-const SPRINT_SHARE = 0.25;
+const SPRINT_SHARE = 0;
 /** Backward pitch added while running, in radians, so the short body does not dive head first. */
-const UPRIGHT_SPINE = 0.14;
-const UPRIGHT_NECK = 0.16;
+const UPRIGHT_SPINE = 0;
+const UPRIGHT_NECK = 0;
 const BLEND_RATE = 9;
 const MAX_CADENCE = 2.4;
 const OVERLAY_FADE = 0.12;
@@ -28,7 +28,7 @@ function splitClip(clip: THREE.AnimationClip): { upper: THREE.AnimationClip; low
   };
 }
 
-const LOCOMOTION = ["Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop"] as const;
+const LOCOMOTION = ["KK_Walk", "KK_Run", "KK_Run_B"] as const;
 type Gait = (typeof LOCOMOTION)[number];
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const PACK_SWING = new THREE.Quaternion();
@@ -111,12 +111,12 @@ export class CourierView {
       view.upper.set(clip.name, view.mixer.clipAction(parts.upper));
       view.lower.set(clip.name, view.mixer.clipAction(parts.lower));
     }
-    for (const name of ["Idle_Loop", ...LOCOMOTION]) {
+    for (const name of ["KK_Idle", ...LOCOMOTION]) {
       for (const set of [view.upper, view.lower]) {
         const action = set.get(name);
         if (!action) throw new Error(`courier model has no "${name}" clip`);
         action.play();
-        action.setEffectiveWeight(name === "Idle_Loop" ? 1 : 0);
+        action.setEffectiveWeight(name === "KK_Idle" ? 1 : 0);
       }
     }
     for (const name of LOCOMOTION) {
@@ -143,7 +143,7 @@ export class CourierView {
     const duration = action.getClip().duration;
     const p = new THREE.Vector3();
     const h = new THREE.Vector3();
-    const idle = this.lower.get("Idle_Loop")!;
+    const idle = this.lower.get("KK_Idle")!;
     idle.setEffectiveWeight(0);
     action.setEffectiveWeight(1);
     const samples = 48;
@@ -192,24 +192,24 @@ export class CourierView {
   }
 
   throwNow(swingDuration: number): void {
-    const clip = this.upper.get("Throw")?.getClip();
-    if (clip) this.playUpper("Throw", (clip.duration * THROW_RELEASE_FRACTION) / swingDuration);
+    const clip = this.upper.get("KK_Throw")?.getClip();
+    if (clip) this.playUpper("KK_Throw", (clip.duration * THROW_RELEASE_FRACTION) / swingDuration);
   }
 
   reach(): void {
-    this.playUpper("PickUp_Table", 1.6);
+    this.playUpper("KK_PickUp", 1.6);
   }
 
   hurt(): void {
     this.flash = 0.25;
-    this.playUpper("Hit_Chest", 1.8);
+    this.playUpper("KK_Hit", 1.8);
   }
 
   /** Returns true on the frames a foot lands, for dust. */
   update(dt: number, speed: number, runSpeed: number): boolean {
-    const walk = this.gaits.get("Walk_Loop")!;
-    const jog = this.gaits.get("Jog_Fwd_Loop")!;
-    const sprint = this.gaits.get("Sprint_Loop")!;
+    const walk = this.gaits.get("KK_Walk")!;
+    const jog = this.gaits.get("KK_Run")!;
+    const sprint = this.gaits.get("KK_Run_B")!;
 
     // Targets: idle below a crawl, then walk, jog and a share of sprint as the speed passes each clip's own speed.
     const moving = THREE.MathUtils.smoothstep(speed, 0.15, 0.9);
@@ -247,8 +247,8 @@ export class CourierView {
       }
     }
     const base = 1 - this.overlayWeight;
-    this.upper.get("Idle_Loop")!.setEffectiveWeight(this.idleWeight * base);
-    this.lower.get("Idle_Loop")!.setEffectiveWeight(this.idleWeight);
+    this.upper.get("KK_Idle")!.setEffectiveWeight(this.idleWeight * base);
+    this.lower.get("KK_Idle")!.setEffectiveWeight(this.idleWeight);
     for (const [gait] of targets) {
       gait.upper.time = gait.lower.time = this.phase * gait.duration;
       gait.upper.setEffectiveWeight(gait.weight * base);
