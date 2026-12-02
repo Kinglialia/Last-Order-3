@@ -2,8 +2,10 @@
 
 Usage: blender --background --python retarget.py -- <courier.glb> <kaykit.glb> <out.glb>
 
-Both rigs rest in a T-pose, so each target bone takes the source bone's rotation away from rest,
-applied in armature space. Hip travel is scaled by the ratio of hip heights.
+Each target bone takes the source bone's rotation away from rest, applied in armature space.
+The courier rests in an A-pose and KayKit rests in a T-pose, so each arm bone is first turned to
+the source's rest direction. Without that step the arms fold into the body.
+Hip travel is scaled by the ratio of hip heights.
 """
 import sys
 
@@ -68,6 +70,20 @@ if side < 0:
 order = [b.name for b in source.data.bones if b.name in BONES]
 src_rest = {n: source.data.bones[n].matrix_local.to_3x3() for n in order}
 dst_rest = {BONES[n]: target.data.bones[BONES[n]].matrix_local.to_3x3() for n in order}
+
+ARM_BONES = {n for n in order if n.startswith(("upperarm", "lowerarm", "hand"))}
+
+
+def bone_dir(bone):
+    return (bone.tail_local - bone.head_local).normalized()
+
+
+for name in ARM_BONES:
+    src_bone = source.data.bones[name]
+    dst_bone = target.data.bones[BONES[name]]
+    align = bone_dir(dst_bone).rotation_difference(bone_dir(src_bone)).to_matrix()
+    dst_rest[BONES[name]] = align @ dst_rest[BONES[name]]
+
 hip_scale = target.data.bones["Hips"].head_local.z / source.data.bones["hips"].head_local.z
 src_hip_rest = source.data.bones["hips"].head_local.copy()
 dst_hip_rest = target.data.bones["Hips"].head_local.copy()
