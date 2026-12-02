@@ -6,11 +6,17 @@ Each target bone takes the source bone's rotation away from rest, applied in arm
 The courier rests in an A-pose and KayKit rests in a T-pose, so each arm bone is first turned to
 the source's rest direction. Without that step the arms fold into the body.
 Hip travel is scaled by the ratio of hip heights.
+
+The KayKit walk and run hold the arms out and almost still, which reads stiff on the courier.
+For those clips the arms are generated instead: each arm swings against the leg on its own side.
+The swing is a sine at the stride phase of the source thigh, so it stays in step with the feet.
 """
+import cmath
+import math
 import sys
 
 import bpy
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 courier_path, source_path, out_path = sys.argv[sys.argv.index("--") + 1 :]
 
@@ -47,6 +53,18 @@ CLIPS = {
     "Dodge_Forward": "KK_Dodge_Forward",
 }
 
+# Angles are in degrees. Forward of straight down is positive.
+# centre, swing: the upper arm goes from centre - swing (leg forward) to centre + swing (leg back).
+# elbow, elbow_swing: the bend at the elbow, and how much it closes in front and opens behind.
+# out, out_swing: how far the elbow leans away from the body, and how much more it flares behind.
+# The game camera sits behind the courier, so the elbows must clear the backpack to show the swing.
+# lag: how far the forearm trails the upper arm, as a fraction of the stride.
+SWING_ARMS = {
+    "Walking_A": dict(centre=-4, swing=26, elbow=18, elbow_swing=10, out=16, out_swing=5, lag=0.06),
+    "Running_A": dict(centre=-22, swing=38, elbow=82, elbow_swing=16, out=34, out_swing=12, lag=0.04),
+    "Running_B": dict(centre=-26, swing=44, elbow=88, elbow_swing=16, out=36, out_swing=12, lag=0.04),
+}
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
@@ -70,6 +88,7 @@ if side < 0:
 order = [b.name for b in source.data.bones if b.name in BONES]
 src_rest = {n: source.data.bones[n].matrix_local.to_3x3() for n in order}
 dst_rest = {BONES[n]: target.data.bones[BONES[n]].matrix_local.to_3x3() for n in order}
+dst_rest_plain = dict(dst_rest)
 
 ARM_BONES = {n for n in order if n.startswith(("upperarm", "lowerarm", "hand"))}
 
@@ -106,6 +125,34 @@ def set_action(obj, action):
         obj.animation_data.action_slot = slots[0]
 
 
+def leg_angle(side):
+    """Forward angle of the source thigh, in radians. Forward is -Y in Blender."""
+    pb = source.pose.bones["upperleg." + side]
+    d = (pb.tail - pb.head).normalized()
+    return math.atan2(-d.y, -d.z)
+
+
+def stride_phase(start, end, side):
+    """Phase of the first harmonic of the thigh angle: the thigh is most forward where cos(2*pi*k/n + phase) is 1."""
+    n = end - start
+    total = 0j
+    for k in range(n):
+        scene.frame_set(start + k)
+        bpy.context.view_layer.update()
+        total += leg_angle(side) * cmath.exp(-2j * math.pi * k / n)
+    return cmath.phase(total)
+
+
+def arm_matrix(target_name, forward, out):
+    """Armature-space rotation of an arm bone that points `forward` degrees ahead of straight down.
+
+    The bone first hangs straight down, then pitches forward, so its roll does not drift with the swing.
+    """
+    hang = bone_dir(target.data.bones[target_name]).rotation_difference(Vector((0, 0, -1))).to_matrix()
+    turn = Matrix.Rotation(math.radians(-forward), 3, "X") @ Matrix.Rotation(math.radians(-out), 3, "Y")
+    return (turn @ hang @ dst_rest_plain[target_name]).to_4x4()
+
+
 report = []
 for src_name, out_name in CLIPS.items():
     action = source_actions.get(src_name)
@@ -118,14 +165,31 @@ for src_name, out_name in CLIPS.items():
     target.animation_data.action = new_action
     for pb in target.pose.bones:
         pb.matrix_basis = Matrix.Identity(4)
+    swing = SWING_ARMS.get(src_name)
+    phase = {side: stride_phase(start, end, side) for side in "lr"} if swing else {}
     for frame in range(start, end + 1):
         scene.frame_set(frame)
         bpy.context.view_layer.update()
+        arm_rot = {}
+        if swing:
+            for side, sign in (("l", 1.0), ("r", -1.0)):
+                angle = 2 * math.pi * (frame - start) / (end - start) + phase[side]
+                back = -math.cos(angle)
+                back_late = -math.cos(angle - 2 * math.pi * swing["lag"])
+                upper = swing["centre"] + swing["swing"] * back
+                lower = swing["centre"] + swing["swing"] * back_late + swing["elbow"] + swing["elbow_swing"] * back_late
+                out = sign * (swing["out"] - swing["out_swing"] * back)
+                arm_rot["upperarm." + side] = arm_matrix(BONES["upperarm." + side], upper, out)
+                arm_rot["lowerarm." + side] = arm_matrix(BONES["lowerarm." + side], lower, 0)
+                arm_rot["hand." + side] = arm_matrix(BONES["hand." + side], lower, 0)
         for name in order:
             spb = source.pose.bones[name]
             tpb = target.pose.bones[BONES[name]]
-            delta = spb.matrix.to_3x3() @ src_rest[name].inverted()
-            rot = (delta @ dst_rest[tpb.name]).to_4x4()
+            if name in arm_rot:
+                rot = arm_rot[name].copy()
+            else:
+                delta = spb.matrix.to_3x3() @ src_rest[name].inverted()
+                rot = (delta @ dst_rest[tpb.name]).to_4x4()
             if name == "hips":
                 travel = (spb.matrix.translation - src_hip_rest) * hip_scale
                 rot.translation = dst_hip_rest + travel

@@ -8,6 +8,8 @@
 
 The game loads `courier_v5_7000_kaykit.glb`. The older file stays as a fallback.
 
+The arms in `KK_Walk`, `KK_Run` and `KK_Run_B` do not come from KayKit. The KayKit arms stay almost still in those clips, so `retarget_kaykit.py` generates an arm swing at the stride phase of the legs.
+
 To rebuild the KayKit file, download `Rogue.glb` from the pack and run:
 
 ```bash
